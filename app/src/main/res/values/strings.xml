@@ -232,6 +232,19 @@
     <string name="otp_reset">Parolni yangilash</string>
     <string name="otp_sent">Kod %1$s raqamiga yuborildi</string>
     <string name="otp_done">Parol yangilandi ✓</string>
+    <string name="otp_resend">Kodni qayta yuborish</string>
+    <string name="otp_resend_in">Qayta yuborish %1$d soniyadan keyin</string>
+    <string name="otp_back_to_login">Kirish sahifasiga qaytish</string>
+    <string name="resume_pdf_title">PDF rezyume</string>
+    <string name="resume_pdf_hint">Faqat PDF, 5 MB gacha. Fayl serverda AES-256 bilan shifrlab saqlanadi va uni faqat suhbatga tayinlangan tekshiruvchi ko\'ra oladi.</string>
+    <string name="resume_pdf_none">Hali PDF rezyume yuklanmagan</string>
+    <string name="resume_pdf_info">%1$s · %2$s</string>
+    <string name="resume_pdf_upload">PDF yuklash</string>
+    <string name="resume_pdf_replace">Almashtirish</string>
+    <string name="resume_pdf_delete">O\'chirish</string>
+    <string name="resume_pdf_uploaded">Rezyume yuklandi va shifrlandi ✓</string>
+    <string name="resume_pdf_too_big">Fayl 5 MB dan katta</string>
+    <string name="resume_pdf_not_pdf">Bu fayl PDF emas</string>
 
     <!-- Mock interview (Agora) -->
     <string name="interview_title">Sinov suhbati</string>

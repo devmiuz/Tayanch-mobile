@@ -44,6 +44,10 @@ object ApiRoutes {
     val vacancies: String get() = decode(VACANCIES)
     val vacancy: String get() = decode(VACANCY)
     val vacancyApply: String get() = decode(VACANCY_APPLY)
+    val passwordResetRequest: String get() = decode(PASSWORD_RESET_REQUEST)
+    val passwordResetConfirm: String get() = decode(PASSWORD_RESET_CONFIRM)
+    val resume: String get() = decode(RESUME)
+    val resumeInfo: String get() = decode(RESUME_INFO)
 
     private val VACANCIES: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 34, 0, 26, 0, 0, 0, 1, 49, 18)
     private val VACANCY: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 34, 0, 26, 0, 0, 0, 1, 49, 18, 86)
@@ -67,4 +71,10 @@ object ApiRoutes {
     private val MOCK_REQUEST: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 55, 0, 11, 4, 11, 17, 71, 57, 14, 26, 10, 67, 10, 6, 32, 4, 11, 23, 7, 6, 31, 123, 19, 28, 16, 27, 6, 27, 32)
     private val ARENA_FIND: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 19, 28, 15, 15, 76, 14, 61, 15, 29)
     private val ARENA_DECK: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 19, 28, 15, 15, 76, 12, 49, 2, 18)
+
+    // Pillar 24 — password reset by SMS code; Pillar 22 — encrypted PDF resume.
+    private val PASSWORD_RESET_REQUEST: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 19, 9, 39, 18, 14, 14, 28, 7, 69, 38, 4, 10, 4, 26, 76, 26, 49, 16, 12, 4, 29, 23)
+    private val PASSWORD_RESET_CONFIRM: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 19, 9, 39, 18, 14, 14, 28, 7, 69, 38, 4, 10, 4, 26, 76, 11, 59, 15, 31, 8, 28, 14)
+    private val RESUME: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 11, 4, 29, 22, 5, 49)
+    private val RESUME_INFO: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 11, 4, 29, 22, 5, 49, 78, 16, 15, 8, 12)
 }

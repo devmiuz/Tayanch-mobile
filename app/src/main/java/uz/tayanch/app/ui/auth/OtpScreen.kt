@@ -23,10 +23,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import org.koin.androidx.compose.koinViewModel
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,12 +40,36 @@ import uz.tayanch.app.ui.theme.TayanchTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit) {
-    var phone by remember { mutableStateOf("+998") }
-    var code by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var codeSent by remember { mutableStateOf(false) }
+fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit, vm: PasswordResetViewModel = koinViewModel()) {
+    val s = vm.state
+    OtpContent(
+        state = s,
+        canSend = vm.canSend,
+        canConfirm = vm.canConfirm,
+        onPhone = vm::onPhone,
+        onCode = vm::onCode,
+        onPassword = vm::onPassword,
+        onSend = vm::sendCode,
+        onConfirm = vm::confirm,
+        onBack = onBack,
+        onDone = onDone,
+    )
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OtpContent(
+    state: PasswordResetUiState,
+    canSend: Boolean,
+    canConfirm: Boolean,
+    onPhone: (String) -> Unit,
+    onCode: (String) -> Unit,
+    onPassword: (String) -> Unit,
+    onSend: () -> Unit,
+    onConfirm: () -> Unit,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -58,35 +82,45 @@ fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit) {
             Modifier.padding(inner).fillMaxSize().imePadding().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (state.done) {
+                Text(stringResource(R.string.otp_done), style = MaterialTheme.typography.titleMedium, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                state.info?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Button(shape = TayanchControl.Shape, onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.otp_back_to_login))
+                }
+                return@Column
+            }
+
             Text(stringResource(R.string.otp_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' }.take(13) },
+                value = state.phone,
+                onValueChange = onPhone,
                 label = { Text(stringResource(R.string.field_phone)) },
                 singleLine = true,
-                enabled = !codeSent,
+                enabled = !state.codeSent,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (!codeSent) {
-                Button(shape = TayanchControl.Shape, onClick = { codeSent = true }, enabled = phone.count { it.isDigit() } >= 12, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.otp_send_code))
+            if (!state.codeSent) {
+                Button(shape = TayanchControl.Shape, onClick = onSend, enabled = canSend, modifier = Modifier.fillMaxWidth()) {
+                    if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.otp_send_code))
                 }
             } else {
-                Text(stringResource(R.string.otp_sent, phone), style = MaterialTheme.typography.labelMedium, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.otp_sent, state.phone), style = MaterialTheme.typography.labelMedium, color = SuccessGreen, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                    value = state.code,
+                    onValueChange = onCode,
                     label = { Text(stringResource(R.string.otp_code)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = newPassword,
-                    onValueChange = { newPassword = it.take(64) },
+                    value = state.newPassword,
+                    onValueChange = onPassword,
                     label = { Text(stringResource(R.string.otp_new_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -94,12 +128,19 @@ fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
-                Button(shape = TayanchControl.Shape, 
-                    onClick = onDone,
-                    enabled = code.length >= 4 && estimatePassword(newPassword).score >= 3,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.otp_reset)) }
+                Button(shape = TayanchControl.Shape, onClick = onConfirm, enabled = canConfirm, modifier = Modifier.fillMaxWidth()) {
+                    if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.otp_reset))
+                }
+                TextButton(onClick = onSend, enabled = canSend, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (state.resendIn > 0) stringResource(R.string.otp_resend_in, state.resendIn)
+                        else stringResource(R.string.otp_resend),
+                    )
+                }
             }
+
+            state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -107,5 +148,11 @@ fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit) {
 @Preview(showBackground = true)
 @Composable
 private fun OtpScreenPreview() {
-    TayanchTheme { OtpScreen(onBack = {}, onDone = {}) }
+    TayanchTheme {
+        OtpContent(
+            state = PasswordResetUiState(phone = "+998901234567", codeSent = true, resendIn = 42),
+            canSend = false, canConfirm = false,
+            onPhone = {}, onCode = {}, onPassword = {}, onSend = {}, onConfirm = {}, onBack = {}, onDone = {},
+        )
+    }
 }

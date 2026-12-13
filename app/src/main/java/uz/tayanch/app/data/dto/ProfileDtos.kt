@@ -57,3 +57,13 @@ data class LeaderboardEntryDto(
     val xp: Int,
     val is_me: Boolean = false,
 )
+
+/** Metadata of the uploaded PDF resume; the file itself is stored encrypted. */
+@Serializable
+data class ResumeInfoDto(
+    val filename: String,
+    val content_type: String,
+    val size: Int,
+    val sha256: String,
+    val uploaded_at: String,
+)

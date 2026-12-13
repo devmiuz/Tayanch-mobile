@@ -2,11 +2,25 @@ package uz.tayanch.app.data.repository
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import uz.tayanch.app.data.dto.AssignmentSubmitRequest
+import uz.tayanch.app.data.dto.PasswordResetConfirm
+import uz.tayanch.app.data.dto.PasswordResetRequest
+import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.dto.AuthResponse
 import uz.tayanch.app.data.dto.CareerHubDto
 import uz.tayanch.app.data.dto.ContentDetailDto
@@ -29,6 +43,12 @@ import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.network.ApiRoutes
 import uz.tayanch.app.data.network.NetworkModule
 import uz.tayanch.app.data.security.SecureSessionStore
+
+/**
+ * A non-2xx answer from the server. [message] carries the server's own
+ * user-facing text (FastAPI `detail`) when it sent one.
+ */
+class ApiException(val status: Int, message: String?) : Exception(message)
 
 /**
  * The single gateway between UI/view-models and the network. Every call is a
@@ -116,4 +136,44 @@ class TayanchRepository(
 
     suspend fun applyVacancy(id: String): SimpleStatusResponse =
         client.post(ApiRoutes.vacancyApply) { setBody(mapOf("vacancy_id" to id)) }.body()
+
+    // ------------------- Pillar 24: password reset by SMS -------------------
+
+    suspend fun requestPasswordReset(phone: String): SimpleStatusResponse =
+        client.post(ApiRoutes.passwordResetRequest) { setBody(PasswordResetRequest(phone)) }.okBody()
+
+    suspend fun confirmPasswordReset(req: PasswordResetConfirm): SimpleStatusResponse =
+        client.post(ApiRoutes.passwordResetConfirm) { setBody(req) }.okBody()
+
+    // ------------------- Pillar 22: encrypted PDF resume -------------------
+
+    /** Null when no resume has been uploaded yet (HTTP 404). */
+    suspend fun getResumeInfo(): ResumeInfoDto? {
+        val resp = client.get(ApiRoutes.resumeInfo)
+        return if (resp.status == HttpStatusCode.NotFound) null else resp.okBody()
+    }
+
+    /** Multipart upload; the server re-validates and stores it AES-256-GCM encrypted. */
+    suspend fun uploadResume(fileName: String, pdf: ByteArray): ResumeInfoDto =
+        client.submitFormWithBinaryData(
+            url = ApiRoutes.resume,
+            formData = formData {
+                append("file", pdf, Headers.build {
+                    append(HttpHeaders.ContentType, "application/pdf")
+                    append(HttpHeaders.ContentDisposition, "filename=\"${fileName.replace("\"", "")}\"")
+                })
+            },
+        ).okBody()
+
+    suspend fun deleteResume(): SimpleStatusResponse =
+        client.delete(ApiRoutes.resume).okBody()
+
+    /** Decode a 2xx body, or turn the server's `detail` into an [ApiException]. */
+    private suspend inline fun <reified T> HttpResponse.okBody(): T {
+        if (status.isSuccess()) return body()
+        val detail = runCatching {
+            NetworkModule.json.parseToJsonElement(bodyAsText()).jsonObject["detail"]?.jsonPrimitive?.content
+        }.getOrNull()
+        throw ApiException(status.value, detail)
+    }
 }

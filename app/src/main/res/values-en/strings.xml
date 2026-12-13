@@ -216,6 +216,19 @@
     <string name="otp_reset">Update password</string>
     <string name="otp_sent">Code sent to %1$s</string>
     <string name="otp_done">Password updated ✓</string>
+    <string name="otp_resend">Resend code</string>
+    <string name="otp_resend_in">Resend in %1$d s</string>
+    <string name="otp_back_to_login">Back to sign in</string>
+    <string name="resume_pdf_title">PDF resume</string>
+    <string name="resume_pdf_hint">PDF only, up to 5 MB. The file is stored AES-256 encrypted on the server and only the interviewer assigned to your session can view it.</string>
+    <string name="resume_pdf_none">No PDF resume uploaded yet</string>
+    <string name="resume_pdf_info">%1$s · %2$s</string>
+    <string name="resume_pdf_upload">Upload PDF</string>
+    <string name="resume_pdf_replace">Replace</string>
+    <string name="resume_pdf_delete">Delete</string>
+    <string name="resume_pdf_uploaded">Resume uploaded and encrypted ✓</string>
+    <string name="resume_pdf_too_big">The file is larger than 5 MB</string>
+    <string name="resume_pdf_not_pdf">This file is not a PDF</string>
 
     <string name="interview_title">Mock interview</string>
     <string name="interview_connecting">Connecting…</string>

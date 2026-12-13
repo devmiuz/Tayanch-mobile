@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
@@ -13,6 +14,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.headersOf
@@ -27,6 +29,7 @@ import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.PublicKeyResponse
 import uz.tayanch.app.data.dto.QuizGradeResponse
 import uz.tayanch.app.data.dto.RefreshRequest
+import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.dto.SimpleStatusResponse
 import uz.tayanch.app.data.mock.MockData
 import uz.tayanch.app.data.security.AppSignature
@@ -63,6 +66,9 @@ object NetworkModule {
      * "server", not the client. The client only submits proof-of-work.
      */
     private var serverTotalXp = 1180
+
+    /** Mock "server" copy of the uploaded resume metadata (Pillar 22 demo). */
+    private var mockResume: ResumeInfoDto? = null
 
     fun build(store: SecureSessionStore, sessions: SessionManager): HttpClient =
         if (BuildConfig.USE_REAL_BACKEND) realClient(store, sessions) else mockClient()
@@ -227,6 +233,47 @@ object NetworkModule {
                         }
                     }
 
+                    // Pillar 24 — offline demo of the SMS reset. No SMS is sent here;
+                    // any 6-digit code is accepted except 000000 (shows the error path).
+                    path == ApiRoutes.passwordResetRequest ->
+                        respond(statusJson("SENT", "Agar raqam ro'yxatdan o'tgan bo'lsa, unga tasdiqlash kodi yuborildi"), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.passwordResetConfirm -> {
+                        val body = String(request.body.toByteArray())
+                        if (body.contains("\"000000\"")) respond(detailJson("Kod noto'g'ri"), HttpStatusCode.BadRequest, jsonHeaders)
+                        else respond(statusJson("RESET", "Parol yangilandi. Yangi parol bilan kiring"), HttpStatusCode.OK, jsonHeaders)
+                    }
+
+                    // Pillar 22 — resume upload/info/delete against an in-memory copy.
+                    path == ApiRoutes.resumeInfo -> {
+                        val r = mockResume
+                        if (r == null) respond(detailJson("Rezyume yuklanmagan"), HttpStatusCode.NotFound, jsonHeaders)
+                        else respond(json.encodeToString(r), HttpStatusCode.OK, jsonHeaders)
+                    }
+
+                    path == ApiRoutes.resume && request.method == HttpMethod.Delete -> {
+                        mockResume = null
+                        respond(statusJson("DELETED", "Rezyume o'chirildi"), HttpStatusCode.OK, jsonHeaders)
+                    }
+
+                    path == ApiRoutes.resume && request.method == HttpMethod.Post -> {
+                        val raw = request.body.toByteArray()
+                        val text = String(raw, Charsets.ISO_8859_1)
+                        val start = text.indexOf("%PDF-")
+                        if (start < 0) {
+                            respond(detailJson("Faqat PDF formatidagi rezyume qabul qilinadi"), HttpStatusCode.UnsupportedMediaType, jsonHeaders)
+                        } else {
+                            val name = Regex("filename=\"([^\"]*)\"").find(text)?.groupValues?.get(1) ?: "rezyume.pdf"
+                            val info = ResumeInfoDto(
+                                filename = name, content_type = "application/pdf",
+                                size = raw.size - start, sha256 = "mock",
+                                uploaded_at = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date()),
+                            )
+                            mockResume = info
+                            respond(json.encodeToString(info), HttpStatusCode.OK, jsonHeaders)
+                        }
+                    }
+
                     else -> respond(
                         statusJson("NOT_FOUND", "Unhandled route: /$path"),
                         HttpStatusCode.NotFound, jsonHeaders,
@@ -252,6 +299,10 @@ object NetworkModule {
     private fun publicKeyJson(): String = json.encodeToString(
         PublicKeyResponse(public_key = "MOCK-NO-RSA", key_id = "mock"),
     )
+
+    /** FastAPI-shaped error body: {"detail": "..."} */
+    private fun detailJson(detail: String): String =
+        json.encodeToString(kotlinx.serialization.json.JsonObject(mapOf("detail" to kotlinx.serialization.json.JsonPrimitive(detail))))
 
     private fun statusJson(status: String, message: String): String =
         json.encodeToString(SimpleStatusResponse(status, message))

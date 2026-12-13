@@ -11,6 +11,8 @@ import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
 import uz.tayanch.app.ui.auth.AuthViewModel
+import uz.tayanch.app.ui.auth.PasswordResetViewModel
+import uz.tayanch.app.ui.resume.ResumeViewModel
 import uz.tayanch.app.ui.battle.BattleViewModel
 import uz.tayanch.app.ui.career.CareerViewModel
 import uz.tayanch.app.ui.content.ContentViewModel
@@ -31,6 +33,8 @@ val appModule = module {
     single { CompletionStore() }
 
     viewModelOf(::AuthViewModel)
+    viewModelOf(::PasswordResetViewModel)
+    viewModelOf(::ResumeViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::CareerViewModel)
