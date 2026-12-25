@@ -34,7 +34,7 @@ class ContentViewModel(
         viewModelScope.launch {
             runCatching { repo.getContent(contentId) }.fold(
                 onSuccess = { state = UiState.Success(it) },
-                onFailure = { state = UiState.Error(it.message ?: res.string(R.string.error_load_content)) },
+                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_content)) },
             )
         }
     }

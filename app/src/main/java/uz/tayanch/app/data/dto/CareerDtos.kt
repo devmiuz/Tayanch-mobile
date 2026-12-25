@@ -25,6 +25,21 @@ data class MockInterviewStatusDto(
     val pending_requests: Int,
 )
 
+/** What the server sends as the App ID when it has no Agora account configured. */
+const val DEV_AGORA_APP_ID = "DEV_APP_ID"
+
+/** The Agora fields are filled only once an interviewer has accepted the request. */
+@Serializable
+data class InterviewSessionDto(
+    val status: String,
+    val interviewer_name: String? = null,
+    val channel: String? = null,
+    val agora_token: String? = null,
+    val agora_app_id: String? = null,
+    val uid: Int? = null,
+    val score: Int? = null,
+)
+
 @Serializable
 data class AssignmentStatusDto(
     val level_id: String,
@@ -50,5 +65,5 @@ data class SimpleStatusResponse(
 data class OpponentDto(
     val name: String,
     val level: String,
-    val rank: Int,
+    val rank: Int = 0,
 )

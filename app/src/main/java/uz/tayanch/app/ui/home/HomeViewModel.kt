@@ -61,7 +61,7 @@ class HomeViewModel(
                     rawRoadmap = it
                     state = UiState.Success(applyCompletion(it, completion.completed.value))
                 },
-                onFailure = { state = UiState.Error(it.message ?: res.string(R.string.error_load_roadmap)) },
+                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_roadmap)) },
             )
         }
     }

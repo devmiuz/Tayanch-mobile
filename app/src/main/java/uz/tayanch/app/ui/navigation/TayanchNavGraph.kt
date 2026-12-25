@@ -123,7 +123,11 @@ fun TayanchNavGraph(startDestination: String) {
             arguments = listOf(navArgument(Routes.ARG_VACANCY_ID) { type = NavType.StringType }),
         ) { entry ->
             val id = entry.arguments?.getString(Routes.ARG_VACANCY_ID).orEmpty()
-            JobDetailScreen(vacancyId = id, onBack = { nav.popBackStack() })
+            JobDetailScreen(
+                vacancyId = id,
+                onBack = { nav.popBackStack() },
+                onOpenResume = { nav.navigate(Routes.RESUME) },
+            )
         }
 
         composable(Routes.RESUME) {

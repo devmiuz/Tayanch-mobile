@@ -70,14 +70,14 @@
     <string name="dialog_next_steps_body">Kodni kompyuteringizda yozing. Tayyor bo\'lgach, GitHub\'ga yuklang, so\'ng Karyera bo\'limi → Topshiriqlar\'da repo havolasini joylashtirib, tekshiruvga yuboring.</string>
 
     <!-- Career -->
-    <string name="career_subtitle">Ko\'nikmalaringizni isbotlang: tengdoshlar bilan bellashing, sinov suhbati so\'rang, loyihalar topshiring.</string>
+    <string name="career_subtitle">Ko\'nikmalaringizni isbotlang: tengdoshlar bilan bellashing, sinov intervyusi so\'rang, loyihalar topshiring.</string>
     <string name="career_arena">1v1 Arena</string>
     <string name="arena_qualified">Siz tayyorsiz. G\'alaba aniqlikka bog\'liq — durang tezlikda hal qilinadi.</string>
     <string name="btn_find_battle">1v1 jang topish</string>
     <string name="arena_reach_xp">Kirish uchun %1$d XP to\'plang (sizda %2$d bor).</string>
-    <string name="career_mock">Sinov suhbati</string>
+    <string name="career_mock">Sinov intervyusi</string>
     <string name="mock_level_reached">Erishilgan daraja: %1$s · %2$d ta kutilayotgan so\'rov</string>
-    <string name="btn_request_mock">Sinov suhbati so\'rash</string>
+    <string name="btn_request_mock">Sinov intervyusi so\'rash</string>
     <string name="career_assignments">Topshiriqlar</string>
     <string name="field_github">GitHub repo havolasi</string>
     <string name="btn_submit_assignment">Topshiriqni yuborish</string>
@@ -162,13 +162,11 @@
     <string name="btn_done">Tayyor</string>
 
     <!-- Battle -->
-    <string name="battle_searching">Mutaxassisligingizdan raqib qidirilmoqda…</string>
+    <string name="battle_searching">Raqib qidirilmoqda…</string>
     <string name="battle_handshake_note">WSS orqali xavfsiz ulanish · soket ochilishidan oldin JWT tekshiriladi</string>
     <string name="battle_security_note">Har bir bosqich serverda baholanadi; durang eng tez to\'g\'ri javoblar bo\'yicha hal qilinadi</string>
     <string name="battle_round">%1$d-bosqich / %2$d</string>
     <string name="btn_lock_answer">Javobni tasdiqlash</string>
-    <string name="btn_see_result">Natijani ko\'rish</string>
-    <string name="btn_next_round">Keyingi bosqich</string>
     <string name="battle_you">Siz</string>
     <string name="battle_vs">qarshi</string>
     <string name="battle_correct">%1$s: ✓ to\'g\'ri</string>
@@ -178,6 +176,12 @@
     <string name="battle_draw">Durang</string>
     <string name="battle_final_score">Yakuniy hisob %1$d–%2$d.</string>
     <string name="battle_tie_speed">Hisob teng — tezlik hal qildi (%1$s s tezroq).</string>
+    <string name="battle_no_opponent">Hozircha raqib topilmadi. Birozdan keyin qayta urinib ko\'ring.</string>
+    <string name="battle_search_stopped">Raqib qidirish to\'xtatildi.</string>
+    <string name="battle_connection_lost">Server bilan aloqa uzildi, jang yakunlanmadi.</string>
+    <string name="battle_waiting_opponent">Raqib javobi kutilmoqda…</string>
+    <string name="battle_moving_on">Davom etmoqda…</string>
+    <string name="battle_forfeit_win">Raqib jangni tark etdi – texnik g\'alaba.</string>
     <string name="btn_back_career">Karyeraga qaytish</string>
 
     <!-- ViewModel fallback / status messages -->
@@ -205,6 +209,11 @@
     <string name="jobs_subtitle">Bozordagi ochiq vakansiyalar — qidiring va ariza topshiring.</string>
     <string name="vacancy_apply">Ariza topshirish</string>
     <string name="vacancy_applied">Ariza topshirildi ✓</string>
+    <string name="vacancy_accepted">Arizangiz qabul qilindi</string>
+    <string name="vacancy_rejected">Arizangiz rad etildi</string>
+    <string name="vacancy_needs_resume">Ariza bilan birga rezyumengiz yuboriladi. Avval PDF rezyume yuklang.</string>
+    <string name="vacancy_add_resume">Rezyume yuklash</string>
+    <string name="cancel">Bekor qilish</string>
     <string name="vacancy_description">Tavsif</string>
     <string name="vacancy_requirements">Talablar</string>
     <string name="error_load_jobs">Vakansiyalarni yuklab bo\'lmadi</string>
@@ -236,7 +245,7 @@
     <string name="otp_resend_in">Qayta yuborish %1$d soniyadan keyin</string>
     <string name="otp_back_to_login">Kirish sahifasiga qaytish</string>
     <string name="resume_pdf_title">PDF rezyume</string>
-    <string name="resume_pdf_hint">Faqat PDF, 5 MB gacha. Fayl serverda AES-256 bilan shifrlab saqlanadi va uni faqat suhbatga tayinlangan tekshiruvchi ko\'ra oladi.</string>
+    <string name="resume_pdf_hint">Faqat PDF, 5 MB gacha. Fayl serverda AES-256 bilan shifrlab saqlanadi va uni faqat intervyuga tayinlangan tekshiruvchi va siz ariza yuborgan ish beruvchi ko\'ra oladi.</string>
     <string name="resume_pdf_none">Hali PDF rezyume yuklanmagan</string>
     <string name="resume_pdf_info">%1$s · %2$s</string>
     <string name="resume_pdf_upload">PDF yuklash</string>
@@ -247,14 +256,24 @@
     <string name="resume_pdf_not_pdf">Bu fayl PDF emas</string>
 
     <!-- Mock interview (Agora) -->
-    <string name="interview_title">Sinov suhbati</string>
+    <string name="interview_title">Sinov intervyusi</string>
     <string name="interview_connecting">Ulanmoqda…</string>
     <string name="interview_you">Siz</string>
-    <string name="interview_candidate">Nomzod</string>
     <string name="interview_mute">Ovozsiz</string>
     <string name="interview_camera">Kamera</string>
     <string name="interview_end">Yakunlash</string>
-    <string name="interview_context">Nomzod: %1$s · %2$s · reyting #%3$d</string>
+    <string name="interview_waiting">So\'rovingiz navbatda. Tekshiruvchi qabul qilishi bilan intervyu boshlanadi.</string>
+    <string name="interview_waiting_peer">Tekshiruvchi ulanishi kutilmoqda…</string>
+    <string name="interview_peer">Tekshiruvchi: %1$s</string>
+    <string name="interview_reconnecting">Aloqa tiklanmoqda…</string>
+    <string name="interview_permission">Intervyu uchun kamera va mikrofonga ruxsat bering.</string>
+    <string name="interview_grant">Ruxsat berish</string>
+    <string name="interview_rejected">Tekshiruvchi so\'rovni rad etdi. Keyinroq qayta so\'rov yuborishingiz mumkin.</string>
+    <string name="interview_finished">Intervyu yakunlandi.</string>
+    <string name="interview_finished_score">Intervyu yakunlandi. Bahongiz: %1$d</string>
+    <string name="interview_failed">Video aloqa o\'rnatilmadi. Qayta urinib ko\'ring.</string>
+    <string name="interview_no_service">Demo rejimda video aloqa ishlamaydi: videoxizmat ulanmagan.</string>
+    <string name="interview_leave">Chiqish</string>
 
     <!-- Offline / no network -->
     <string name="offline_title">Internet ulanishi yo\'q</string>

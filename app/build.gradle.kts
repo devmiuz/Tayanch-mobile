@@ -27,8 +27,9 @@ configure<ApplicationExtension> {
         // Pillar 8/18 — compile the native secret store (libtayanch_secrets.so).
         // 64-bit ABIs only: 16 KB page size is a 64-bit-only concern, and dropping
         // the legacy 32-bit ABIs avoids shipping RootBeer's 4 KB-aligned 32-bit
-        // libtoolChecker.so. arm64-v8a = real devices, x86_64 = emulators.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // libtoolChecker.so. arm64-v8a = real devices; x86_64 (emulators on Intel
+        // machines) is added to debug only, as Agora weighs ~20 MB per ABI.
+        ndk { abiFilters += "arm64-v8a" }
 
         // Networking target. USE_REAL_BACKEND=false keeps the offline MockEngine
         // demo as the default; flip it (or the debug field below) to hit FastAPI.
@@ -68,6 +69,7 @@ configure<ApplicationExtension> {
         }
         debug {
             isMinifyEnabled = false
+            ndk { abiFilters += "x86_64" }
             // Emulator loopback to a locally running FastAPI server (10.0.2.2 = host).
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
         }
@@ -103,6 +105,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.rootbeer)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.ktor3)   // logos go through the app's own Ktor client
+    implementation(libs.agora.rtc)   // video interview (Agora WebRTC)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

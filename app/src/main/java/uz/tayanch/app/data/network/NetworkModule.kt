@@ -11,6 +11,7 @@ import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -24,17 +25,23 @@ import kotlinx.serialization.json.Json
 import okhttp3.CertificatePinner
 import okhttp3.OkHttpClient
 import uz.tayanch.app.BuildConfig
+import uz.tayanch.app.data.dto.QuizQuestionDto
+import uz.tayanch.app.data.dto.ContentDetailDto
 import uz.tayanch.app.data.dto.AuthResponse
+import uz.tayanch.app.data.dto.DEV_AGORA_APP_ID
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.PublicKeyResponse
 import uz.tayanch.app.data.dto.QuizGradeResponse
 import uz.tayanch.app.data.dto.RefreshRequest
 import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.dto.SimpleStatusResponse
+import uz.tayanch.app.data.dto.VacancyDto
+import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.mock.MockData
 import uz.tayanch.app.data.security.AppSignature
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
+import java.util.concurrent.TimeUnit
 
 /**
  * Builds the Ktor [HttpClient]. Two engines, one config shape:
@@ -70,6 +77,12 @@ object NetworkModule {
     /** Mock "server" copy of the uploaded resume metadata (Pillar 22 demo). */
     private var mockResume: ResumeInfoDto? = null
 
+    /** Vacancies applied to in this demo run. */
+    private val mockApplied = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Mock "server" copy of the questions of the quizzes opened so far. */
+    private val mockQuestions = java.util.concurrent.ConcurrentHashMap<String, QuizQuestionDto>()
+
     fun build(store: SecureSessionStore, sessions: SessionManager): HttpClient =
         if (BuildConfig.USE_REAL_BACKEND) realClient(store, sessions) else mockClient()
 
@@ -84,6 +97,7 @@ object NetworkModule {
             .build()
         val ok = OkHttpClient.Builder()
             .certificatePinner(pinner)
+            .pingInterval(5, TimeUnit.SECONDS)   // Arena: notice a dead connection quickly
             .addInterceptor { chain ->
                 val req = chain.request()
                 val sig = AppSignature.sign(req.method, req.url.encodedPath)
@@ -100,6 +114,7 @@ object NetworkModule {
         return HttpClient(OkHttp) {
             engine { preconfigured = ok }
             install(ContentNegotiation) { json(json) }
+            install(WebSockets)   // 1v1 Arena; the handshake goes through the same pinned OkHttp
             install(Auth) {
                 bearer {
                     loadTokens {
@@ -205,19 +220,34 @@ object NetworkModule {
                     path == ApiRoutes.mockRequest ->
                         respond(statusJson("REQUESTED", "Tekshiruvchi vaqtingizni tasdiqlaydi"), HttpStatusCode.OK, jsonHeaders)
 
+                    path == ApiRoutes.mockSession ->   // no interviewer and no video service offline
+                        respond("""{"status":"ACCEPTED","agora_app_id":"$DEV_AGORA_APP_ID"}""", HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.quizStart ->
+                        mockQuestions[params["qid"].orEmpty()].let { q ->
+                            if (q != null) respond(json.encodeToString(q), HttpStatusCode.OK, jsonHeaders)
+                            else respond(detailJson("Savol topilmadi"), HttpStatusCode.NotFound, jsonHeaders)
+                        }
+
                     path == ApiRoutes.quizGrade ->
                         respond(gradeJson(params["qid"], params["opts"], params["input"]), HttpStatusCode.OK, jsonHeaders)
 
                     path == ApiRoutes.vacancyApply ->
-                        respond(statusJson("APPLIED", "Arizangiz muvaffaqiyatli yuborildi"), HttpStatusCode.OK, jsonHeaders)
+                        if (mockResume == null) {
+                            respond(detailJson("Ariza topshirish uchun avval rezyume yuklang"), HttpStatusCode.Conflict, jsonHeaders)
+                        } else {
+                            val sent = json.decodeFromString<Map<String, String>>(String(request.body.toByteArray()))
+                            mockApplied += sent.getValue("vacancy_id")
+                            respond(statusJson("APPLIED", "Arizangiz muvaffaqiyatli yuborildi"), HttpStatusCode.OK, jsonHeaders)
+                        }
 
                     path == ApiRoutes.vacancies ->
-                        respond(MockData.vacancyListJson, HttpStatusCode.OK, jsonHeaders)
+                        respond(vacanciesJson(params["q"].orEmpty(), params["category"]), HttpStatusCode.OK, jsonHeaders)
 
                     path.startsWith(ApiRoutes.vacancy) -> {
                         val id = path.removePrefix(ApiRoutes.vacancy)
                         val body = MockData.vacancyDetails[id]
-                        if (body != null) respond(body, HttpStatusCode.OK, jsonHeaders)
+                        if (body != null) respond(json.encodeToString(withApplied(json.decodeFromString(body))), HttpStatusCode.OK, jsonHeaders)
                         else respond(statusJson("NOT_FOUND", "No vacancy $id"), HttpStatusCode.NotFound, jsonHeaders)
                     }
 
@@ -225,10 +255,10 @@ object NetworkModule {
                         val id = path.removePrefix(ApiRoutes.content)
                         // The global quiz is assembled from the selected interests.
                         if (id == "quiz-global") {
-                            respond(MockData.globalQuizJson(interestList(params["interests"])), HttpStatusCode.OK, jsonHeaders)
+                            respond(withoutQuestions(MockData.globalQuizJson(interestList(params["interests"]))), HttpStatusCode.OK, jsonHeaders)
                         } else {
                             val body = MockData.contentDetails[id]
-                            if (body != null) respond(body, HttpStatusCode.OK, jsonHeaders)
+                            if (body != null) respond(withoutQuestions(body), HttpStatusCode.OK, jsonHeaders)
                             else respond(statusJson("NOT_FOUND", "No content for $id"), HttpStatusCode.NotFound, jsonHeaders)
                         }
                     }
@@ -283,6 +313,25 @@ object NetworkModule {
         }
     }
 
+    /** Like the server: a quiz goes out with ids only, its questions wait for quizStart. */
+    private fun withoutQuestions(body: String): String {
+        val content = json.decodeFromString<ContentDetailDto>(body)
+        content.questions.associateByTo(mockQuestions) { it.id }
+        return json.encodeToString(content.copy(question_ids = content.questions.map { it.id }, questions = emptyList()))
+    }
+
+    private fun withApplied(v: VacancyDto): VacancyDto =
+        if (v.id in mockApplied) v.copy(is_applied = true, application_status = "PENDING") else v
+
+    /** Same search rules as the server. */
+    private fun vacanciesJson(query: String, category: String?): String {
+        val all = json.decodeFromString<VacancyListResponse>(MockData.vacancyListJson)
+        return json.encodeToString(all.copy(vacancies = all.vacancies.filter { v ->
+            (category == null || category == all.categories.first() || v.category == category) &&
+                (listOf(v.title, v.company) + v.tags).any { it.contains(query, ignoreCase = true) }
+        }.map(::withApplied)))
+    }
+
     /** Parse the `?interests=a,b` query param into a clean id list. */
     private fun interestList(csv: String?): List<String> =
         csv.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -308,7 +357,7 @@ object NetworkModule {
         json.encodeToString(SimpleStatusResponse(status, message))
 
     private fun opponentJson(): String =
-        json.encodeToString(OpponentDto(name = "Timur B.", level = "Middle", rank = 2))
+        json.encodeToString(OpponentDto(name = "Timur B. (demo)", level = "Middle", rank = 2))
 
     /**
      * The grader. It reads ONLY the submitted answer + the hidden [MockData

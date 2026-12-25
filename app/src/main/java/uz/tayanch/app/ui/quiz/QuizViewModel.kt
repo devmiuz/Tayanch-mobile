@@ -16,7 +16,6 @@ import uz.tayanch.app.data.dto.QuizSubmitRequest
 import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.InputSanitizer
-import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.UiState
 
 /** The per-question UI phase. */
@@ -39,7 +38,10 @@ class QuizViewModel(
         private set
 
     private var contentId: String? = null
-    private var questions: List<QuizQuestionDto> = emptyList()
+    private var questionIds: List<String> = emptyList()
+
+    /** The open question. The server reveals it — and starts its clock — one at a time. */
+    var current by mutableStateOf<QuizQuestionDto?>(null); private set
 
     var quizTitle by mutableStateOf(""); private set
     var index by mutableIntStateOf(0); private set
@@ -53,14 +55,14 @@ class QuizViewModel(
     var isComplete by mutableStateOf(false); private set
     var pendingSyncCount by mutableIntStateOf(0); private set
 
-    private var questionStartMs = 0L
-
-    val current: QuizQuestionDto? get() = questions.getOrNull(index)
-    val total: Int get() = questions.size
-    val isLast: Boolean get() = index >= questions.lastIndex
+    val total: Int get() = questionIds.size
+    val isLast: Boolean get() = index >= questionIds.lastIndex
 
     fun load(contentId: String) {
-        if (questions.isNotEmpty()) return
+        if (questionIds.isNotEmpty()) {
+            if (loadState is UiState.Error) openQuestion()   // retry the one that failed to load
+            return
+        }
         this.contentId = contentId
         loadState = UiState.Loading
         viewModelScope.launch {
@@ -70,25 +72,31 @@ class QuizViewModel(
                 if (contentId == "quiz-global") repo.getGlobalQuiz() else repo.getContent(contentId)
             }.fold(
                 onSuccess = { detail ->
-                    questions = detail.questions
+                    questionIds = detail.question_ids
                     quizTitle = detail.title
-                    if (questions.isEmpty()) {
-                        loadState = UiState.Error(res.string(R.string.quiz_no_questions))
-                    } else {
-                        startQuestion()
-                        loadState = UiState.Success(Unit)
-                    }
+                    if (questionIds.isEmpty()) loadState = UiState.Error(res.string(R.string.quiz_no_questions))
+                    else openQuestion()
                 },
-                onFailure = { loadState = UiState.Error(it.message ?: res.string(R.string.error_load_quiz)) },
+                onFailure = { loadState = UiState.Error(res.error(it, R.string.error_load_quiz)) },
             )
         }
     }
 
-    private fun startQuestion() {
-        phase = QuizPhase.Answering
-        selectedOptions = emptySet()
-        inputAnswer = ""
-        questionStartMs = SecureClock.nowMonotonic()
+    private fun openQuestion() {
+        loadState = UiState.Loading
+        current = null
+        viewModelScope.launch {
+            runCatching { repo.startQuestion(questionIds[index]) }.fold(
+                onSuccess = { q ->
+                    selectedOptions = emptySet()
+                    inputAnswer = ""
+                    current = q
+                    phase = QuizPhase.Answering
+                    loadState = UiState.Success(Unit)
+                },
+                onFailure = { loadState = UiState.Error(res.error(it, R.string.error_load_quiz)) },
+            )
+        }
     }
 
     fun toggleOption(optionId: String) {
@@ -114,18 +122,16 @@ class QuizViewModel(
             }
         }
 
-    /** Submit just the choice. Server grades it; timing uses the monotonic clock. */
+    /** Submit just the choice. The server grades it and measures the time itself. */
     fun submit(auto: Boolean = false) {
         val q = current ?: return
         if (phase !is QuizPhase.Answering || grading) return
         if (!auto && !canSubmit) return
         grading = true
-        val elapsed = SecureClock.nowMonotonic() - questionStartMs
         val submission = QuizSubmitRequest(
             question_id = q.id,
             selected_option_ids = selectedOptions.toList(),
             input_answer = InputSanitizer.clean(inputAnswer).ifBlank { null },
-            elapsed_ms = elapsed,
         )
         viewModelScope.launch {
             runCatching { repo.gradeQuestion(submission) }.fold(
@@ -154,7 +160,7 @@ class QuizViewModel(
      * moves straight to review with no grade and earns zero XP.
      */
     fun onBackgrounded() {
-        if (phase is QuizPhase.Answering && !grading) {
+        if (current != null && phase is QuizPhase.Answering && !grading) {
             phase = QuizPhase.Reviewing(grade = null, savedOffline = false, voided = true)
         }
     }
@@ -167,7 +173,7 @@ class QuizViewModel(
             contentId?.let(completion::markCompleted)
         } else {
             index++
-            startQuestion()
+            openQuestion()
         }
     }
 }

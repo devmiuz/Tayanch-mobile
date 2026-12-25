@@ -34,24 +34,12 @@ class CareerViewModel(
         viewModelScope.launch {
             runCatching { repo.getCareerHub() }.fold(
                 onSuccess = { state = UiState.Success(it) },
-                onFailure = { state = UiState.Error(it.message ?: res.string(R.string.error_load_career)) },
+                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_career)) },
             )
         }
     }
 
     fun clearMessage() { message = null }
-
-    fun requestMock() {
-        if (busy) return
-        busy = true
-        viewModelScope.launch {
-            runCatching { repo.requestMockInterview() }.fold(
-                onSuccess = { message = it.message },
-                onFailure = { message = it.message ?: res.string(R.string.error_request_failed) },
-            )
-            busy = false
-        }
-    }
 
     /** Validates the link locally (Pillar 1) before the server stores it defanged. */
     fun submitAssignment(levelId: String, rawUrl: String) {
@@ -69,7 +57,7 @@ class CareerViewModel(
                     message = it.message
                     load() // refresh so the status flips to PENDING
                 },
-                onFailure = { message = it.message ?: res.string(R.string.error_submission_failed) },
+                onFailure = { message = res.error(it, R.string.error_submission_failed) },
             )
             busy = false
         }

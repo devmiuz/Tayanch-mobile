@@ -21,6 +21,10 @@ class JobDetailViewModel(
     var applied by mutableStateOf(false); private set
     var applying by mutableStateOf(false); private set
 
+    /** Applying needs an uploaded resume; the screen offers to add one. */
+    var needsResume by mutableStateOf(false); private set
+    var message by mutableStateOf<String?>(null); private set
+
     private var loadedId: String? = null
 
     fun load(id: String) {
@@ -30,7 +34,7 @@ class JobDetailViewModel(
         viewModelScope.launch {
             runCatching { repo.getVacancy(id) }.fold(
                 onSuccess = { state = UiState.Success(it); applied = it.is_applied },
-                onFailure = { state = UiState.Error(it.message ?: res.string(R.string.error_load_vacancy)) },
+                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_vacancy)) },
             )
         }
     }
@@ -39,9 +43,20 @@ class JobDetailViewModel(
         if (applied || applying) return
         applying = true
         viewModelScope.launch {
-            runCatching { repo.applyVacancy(id) }
-                .onSuccess { applied = true }
+            runCatching {
+                if (repo.getResumeInfo() == null) {
+                    needsResume = true
+                } else {
+                    repo.applyVacancy(id)
+                    applied = true
+                }
+            }.onFailure { message = res.error(it, R.string.error_request_failed) }
             applying = false
         }
+    }
+
+    fun dismissDialog() {
+        needsResume = false
+        message = null
     }
 }

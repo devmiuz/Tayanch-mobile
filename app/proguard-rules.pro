@@ -13,3 +13,7 @@
 # Ktor pulls in optional engines via reflection; silence the warnings.
 -dontwarn io.ktor.**
 -dontwarn org.slf4j.**
+
+# Agora calls back into these classes from native code.
+-keep class io.agora.** { *; }
+-dontwarn io.agora.**

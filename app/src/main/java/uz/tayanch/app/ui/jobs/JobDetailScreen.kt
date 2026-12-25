@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,7 @@ import uz.tayanch.app.ui.theme.TayanchTheme
 fun JobDetailScreen(
     vacancyId: String,
     onBack: () -> Unit,
+    onOpenResume: () -> Unit,
     vm: JobDetailViewModel = koinViewModel(),
 ) {
     LaunchedEffect(vacancyId) { vm.load(vacancyId) }
@@ -59,6 +62,24 @@ fun JobDetailScreen(
             applying = vm.applying,
             onApply = { vm.apply(vacancyId) },
             onBack = onBack,
+        )
+    }
+
+    if (vm.needsResume) {
+        AlertDialog(
+            onDismissRequest = vm::dismissDialog,
+            text = { Text(stringResource(R.string.vacancy_needs_resume)) },
+            confirmButton = {
+                TextButton(onClick = { vm.dismissDialog(); onOpenResume() }) { Text(stringResource(R.string.vacancy_add_resume)) }
+            },
+            dismissButton = { TextButton(onClick = vm::dismissDialog) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    vm.message?.let { text ->
+        AlertDialog(
+            onDismissRequest = vm::dismissDialog,
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = vm::dismissDialog) { Text(stringResource(R.string.ok)) } },
         )
     }
 }
@@ -91,7 +112,15 @@ private fun JobDetailContent(
                     ) {
                         when {
                             applying -> CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
-                            applied -> { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)); Text("  " + stringResource(R.string.vacancy_applied)) }
+                            applied -> { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)); Text(
+                                "  " + stringResource(
+                                    when (vacancy.application_status) {
+                                        "ACCEPTED" -> R.string.vacancy_accepted
+                                        "REJECTED" -> R.string.vacancy_rejected
+                                        else -> R.string.vacancy_applied
+                                    },
+                                ),
+                            ) }
                             else -> Text(stringResource(R.string.vacancy_apply))
                         }
                     }
@@ -103,9 +132,13 @@ private fun JobDetailContent(
             Modifier.padding(inner).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(vacancy.company, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                CompanyLogo(vacancy.company, vacancy.logo_url, 56.dp)
+                Spacer(Modifier.size(12.dp))
+                Text(vacancy.company, style = MaterialTheme.typography.titleMedium)
+            }
             Text("${vacancy.location} · ${vacancy.type} · ${vacancy.level}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(vacancy.salary, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(formatSalary(vacancy.salary), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
 
             if (vacancy.tags.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

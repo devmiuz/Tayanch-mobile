@@ -64,7 +64,7 @@ class PasswordResetViewModel(
                     state = state.copy(loading = false, codeSent = true, info = r.message)
                     startCountdown()
                 },
-                onFailure = { e -> state = state.copy(loading = false, error = e.message ?: res.string(R.string.error_request_failed)) },
+                onFailure = { e -> state = state.copy(loading = false, error = res.error(e, R.string.error_request_failed)) },
             )
         }
     }
@@ -85,7 +85,7 @@ class PasswordResetViewModel(
             pwChars.fill(' ')
             result.fold(
                 onSuccess = { r -> state = PasswordResetUiState(done = true, info = r.message) },
-                onFailure = { e -> state = state.copy(loading = false, error = e.message ?: res.string(R.string.error_request_failed)) },
+                onFailure = { e -> state = state.copy(loading = false, error = res.error(e, R.string.error_request_failed)) },
             )
         }
     }

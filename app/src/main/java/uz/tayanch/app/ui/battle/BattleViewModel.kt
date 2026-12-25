@@ -2,160 +2,144 @@ package uz.tayanch.app.ui.battle
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.arena.Arena
+import uz.tayanch.app.data.arena.ArenaAnswer
+import uz.tayanch.app.data.arena.ArenaEvent
+import uz.tayanch.app.data.arena.ArenaEvent.Reason
+import uz.tayanch.app.data.arena.ArenaEvent.Winner
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.QuizQuestionDto
-import uz.tayanch.app.data.dto.QuizSubmitRequest
-import uz.tayanch.app.data.repository.TayanchRepository
-import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.UiState
-import kotlin.random.Random
 
 /**
- * 1v1 Arena. The flow mirrors the real WebSocket design (JOIN → MATCH_FOUND →
- * ROUND_START → SUBMIT_ANSWER → ROUND_RESULT → MATCH_END). My answers are graded
- * server-side (the same Zero-Trust grader as the solo quiz); the opponent is
- * simulated here. Ties break on aggregate time spent on correct answers — so
- * faster recall wins (Pillar 4 timing via the monotonic clock).
+ * 1v1 Arena. This class only mirrors what the [Arena] reports: the server opens the
+ * rounds, grades and times both players and names the winner. All the app decides is
+ * which option to send.
  */
 class BattleViewModel(
-    private val repo: TayanchRepository,
+    private val arena: Arena,
     private val res: ResourceProvider,
 ) : ViewModel() {
 
     var loadState by mutableStateOf<UiState<Unit>>(UiState.Loading); private set
     var opponent by mutableStateOf<OpponentDto?>(null); private set
 
-    private var questions: List<QuizQuestionDto> = emptyList()
-
+    var current by mutableStateOf<QuizQuestionDto?>(null); private set
     var index by mutableIntStateOf(0); private set
-    var inResult by mutableStateOf(false); private set
+    var total by mutableIntStateOf(0); private set
     var selected by mutableStateOf<String?>(null); private set
-    var grading by mutableStateOf(false); private set
+    /** My answer is locked in; the opponent may still be thinking. */
+    var answered by mutableStateOf(false); private set
+    var inResult by mutableStateOf(false); private set
 
     var myScore by mutableIntStateOf(0); private set
     var oppScore by mutableIntStateOf(0); private set
-    private var myCorrectTimeMs = 0L
-    private var oppCorrectTimeMs = 0L
-
     var lastMyCorrect by mutableStateOf<Boolean?>(null); private set
     var lastOppCorrect by mutableStateOf(false); private set
-    var roundVoided by mutableStateOf(false); private set
 
-    var isComplete by mutableStateOf(false); private set
-    var winner by mutableStateOf(""); private set
+    var winner by mutableStateOf<Winner?>(null); private set
     var resultDetail by mutableStateOf(""); private set
+    val isComplete: Boolean get() = winner != null
 
-    private var roundStartMs = 0L
+    private var answers = Channel<ArenaAnswer>(Channel.UNLIMITED)
+    private var battle: Job? = null
 
-    val current: QuizQuestionDto? get() = questions.getOrNull(index)
-    val total: Int get() = questions.size
-    val isLast: Boolean get() = index >= questions.lastIndex
-
+    /** Starts looking for an opponent; a no-op while a battle is on or finished. */
     fun load() {
+        if (battle?.isActive == true || isComplete) return
         loadState = UiState.Loading
-        viewModelScope.launch {
-            runCatching {
-                val opp = repo.findOpponent()
-                val deck = repo.getBattleDeck()
-                opp to deck.questions
-            }.fold(
-                onSuccess = { (opp, qs) ->
-                    opponent = opp
-                    questions = qs
-                    roundStartMs = SecureClock.nowMonotonic()
-                    loadState = UiState.Success(Unit)
-                },
-                onFailure = { loadState = UiState.Error(it.message ?: res.string(R.string.error_matchmaking)) },
-            )
+        current = null
+        myScore = 0
+        oppScore = 0
+        answers = Channel(Channel.UNLIMITED)
+        battle = viewModelScope.launch {
+            try {
+                arena.play(answers).collect(::onEvent)
+                // The connection closed without a verdict.
+                if (!isComplete && loadState !is UiState.Error) fail(R.string.battle_connection_lost)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isComplete) return@launch
+                if (current != null) fail(R.string.battle_connection_lost)
+                else loadState = UiState.Error(res.error(e, R.string.error_matchmaking))
+            }
         }
     }
 
+    private fun onEvent(e: ArenaEvent) {
+        when (e) {
+            ArenaEvent.Waiting -> Unit
+            ArenaEvent.NoOpponent -> fail(R.string.battle_no_opponent)
+            is ArenaEvent.Matched -> { opponent = e.opponent; total = e.total }
+            is ArenaEvent.Round -> {
+                index = e.index
+                selected = null
+                answered = false
+                inResult = false
+                current = e.question
+                loadState = UiState.Success(Unit)
+            }
+            is ArenaEvent.RoundResult -> {
+                lastMyCorrect = e.myCorrect
+                lastOppCorrect = e.opponentCorrect
+                myScore = e.myScore
+                oppScore = e.opponentScore
+                inResult = true
+            }
+            is ArenaEvent.End -> {
+                myScore = e.myScore
+                oppScore = e.opponentScore
+                resultDetail = when (e.reason) {
+                    Reason.FORFEIT -> res.string(R.string.battle_forfeit_win)
+                    Reason.SPEED -> res.string(R.string.battle_tie_speed, "%.1f".format(e.timeDiffSec))
+                    Reason.SCORE -> res.string(R.string.battle_final_score, e.myScore, e.opponentScore)
+                }
+                winner = e.winner
+                loadState = UiState.Success(Unit)
+            }
+        }
+    }
+
+    private fun fail(message: Int) { loadState = UiState.Error(res.string(message)) }
+
     fun choose(optionId: String) {
-        if (!inResult && !grading) selected = optionId
+        if (!inResult && !answered) selected = optionId
     }
 
     fun submit(auto: Boolean = false) {
-        val q = current ?: return
-        if (inResult || grading) return
         if (!auto && selected == null) return
-        grading = true
-        val elapsed = SecureClock.nowMonotonic() - roundStartMs
-        viewModelScope.launch {
-            val grade = runCatching {
-                repo.gradeQuestion(
-                    QuizSubmitRequest(
-                        question_id = q.id,
-                        selected_option_ids = listOfNotNull(selected),
-                        input_answer = null,
-                        elapsed_ms = elapsed,
-                    ),
-                )
-            }.getOrNull()
+        send(selected)
+    }
 
-            val myCorrect = grade?.is_correct == true
-            if (myCorrect) { myScore++; myCorrectTimeMs += elapsed }
-
-            // Simulated opponent: ~62% accurate, answers in 2–8s.
-            val oppCorrect = Random.nextInt(100) < 62
-            val oppTime = Random.nextLong(2000, 8000)
-            if (oppCorrect) { oppScore++; oppCorrectTimeMs += oppTime }
-
-            lastMyCorrect = myCorrect
-            lastOppCorrect = oppCorrect
-            inResult = true
-            grading = false
-        }
+    private fun send(optionId: String?) {
+        if (current == null || inResult || answered || isComplete) return
+        answered = true
+        answers.trySend(ArenaAnswer(index, optionId))
     }
 
     /**
-     * Pillar 9 — lifecycle anti-cheat. Backgrounding the app mid-round (to look up
-     * the answer with a helper) forfeits the round: it locks in as wrong with no
-     * score, exactly as the requirements demand for honest 1v1 battles.
+     * Pillar 9 — lifecycle anti-cheat. Leaving the app mid-round (to look up the
+     * answer) gives the round up; leaving while still searching stops the search, so
+     * nobody is paired with a player who is not there.
      */
     fun onBackgrounded() {
-        if (loadState is UiState.Success && !inResult && !grading && !isComplete && current != null) {
-            grading = false
-            lastMyCorrect = false
-            roundVoided = true
-            val oppCorrect = Random.nextInt(100) < 62
-            if (oppCorrect) { oppScore++; oppCorrectTimeMs += Random.nextLong(2000, 8000) }
-            lastOppCorrect = oppCorrect
-            inResult = true
+        if (current != null) {
+            selected = selected.takeIf { answered }
+            send(null)
+        } else if (battle?.isActive == true) {
+            battle?.cancel()
+            fail(R.string.battle_search_stopped)
         }
-    }
-
-    fun next() {
-        if (isLast) finish() else {
-            index++
-            selected = null
-            inResult = false
-            roundVoided = false
-            roundStartMs = SecureClock.nowMonotonic()
-        }
-    }
-
-    private fun finish() {
-        winner = when {
-            myScore > oppScore -> "YOU"
-            oppScore > myScore -> "OPPONENT"
-            myCorrectTimeMs < oppCorrectTimeMs -> "YOU"
-            oppCorrectTimeMs < myCorrectTimeMs -> "OPPONENT"
-            else -> "DRAW"
-        }
-        resultDetail = if (myScore == oppScore && winner != "DRAW") {
-            val diff = kotlin.math.abs(myCorrectTimeMs - oppCorrectTimeMs) / 1000.0
-            res.string(R.string.battle_tie_speed, "%.1f".format(diff))
-        } else {
-            res.string(R.string.battle_final_score, myScore, oppScore)
-        }
-        isComplete = true
     }
 }

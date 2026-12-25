@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import uz.tayanch.app.R
+import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.InterestDto
 import uz.tayanch.app.data.dto.MajorDto
 import uz.tayanch.app.data.dto.OnboardingRequest
@@ -31,6 +33,7 @@ data class OnboardingUiState(
 class OnboardingViewModel(
     private val repo: TayanchRepository,
     private val store: SecureSessionStore,
+    private val res: ResourceProvider,
 ) : ViewModel() {
 
     private var interestsPage = 0
@@ -46,7 +49,7 @@ class OnboardingViewModel(
         viewModelScope.launch {
             runCatching { repo.getMajors() }.fold(
                 onSuccess = { state = state.copy(majorsLoading = false, majors = it.majors) },
-                onFailure = { state = state.copy(majorsLoading = false, error = it.message) },
+                onFailure = { state = state.copy(majorsLoading = false, error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }
@@ -95,7 +98,7 @@ class OnboardingViewModel(
                         aiGenerated = state.aiGenerated || resp.ai_generated,
                     )
                 },
-                onFailure = { state = state.copy(interestsLoading = false, error = it.message) },
+                onFailure = { state = state.copy(interestsLoading = false, error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }
@@ -141,7 +144,7 @@ class OnboardingViewModel(
                     state = state.copy(submitting = false)
                     onDone()
                 },
-                onFailure = { state = state.copy(submitting = false, error = it.message) },
+                onFailure = { state = state.copy(submitting = false, error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }

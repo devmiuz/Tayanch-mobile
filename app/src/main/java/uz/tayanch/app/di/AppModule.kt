@@ -4,8 +4,13 @@ import io.ktor.client.HttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.CompletionStore
+import uz.tayanch.app.data.arena.Arena
+import uz.tayanch.app.data.arena.DemoArena
+import uz.tayanch.app.data.arena.LiveArena
+import uz.tayanch.app.data.interview.VideoCall
 import uz.tayanch.app.data.network.NetworkModule
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.SecureSessionStore
@@ -18,6 +23,7 @@ import uz.tayanch.app.ui.career.CareerViewModel
 import uz.tayanch.app.ui.content.ContentViewModel
 import uz.tayanch.app.ui.flashcard.FlashcardViewModel
 import uz.tayanch.app.ui.home.HomeViewModel
+import uz.tayanch.app.ui.interview.InterviewViewModel
 import uz.tayanch.app.ui.jobs.JobDetailViewModel
 import uz.tayanch.app.ui.jobs.JobsViewModel
 import uz.tayanch.app.ui.onboarding.OnboardingViewModel
@@ -30,7 +36,9 @@ val appModule = module {
     single<HttpClient> { NetworkModule.build(get(), get()) }
     single { TayanchRepository(get(), get()) }
     single { ResourceProvider(androidContext()) }
+    single<Arena> { if (BuildConfig.USE_REAL_BACKEND) LiveArena(get(), get()) else DemoArena(get()) }
     single { CompletionStore() }
+    factory { VideoCall(androidContext()) }
 
     viewModelOf(::AuthViewModel)
     viewModelOf(::PasswordResetViewModel)
@@ -43,6 +51,7 @@ val appModule = module {
     viewModelOf(::FlashcardViewModel)
     viewModelOf(::QuizViewModel)
     viewModelOf(::BattleViewModel)
+    viewModelOf(::InterviewViewModel)
     viewModelOf(::JobsViewModel)
     viewModelOf(::JobDetailViewModel)
 }

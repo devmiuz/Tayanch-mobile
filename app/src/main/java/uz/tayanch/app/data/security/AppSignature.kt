@@ -33,6 +33,9 @@ object AppSignature {
         return Headers(ts, nonce, hmacHex(message))
     }
 
+    /** Pillar 17 — seals one Arena WebSocket frame; matches the server's `sign_frame`. */
+    fun signFrame(session: String, seq: Int, payload: String): String = hmacHex("$session:$seq:$payload")
+
     private fun hmacHex(message: String): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(NativeSecrets.signatureKey.toByteArray(Charsets.UTF_8), "HmacSHA256"))

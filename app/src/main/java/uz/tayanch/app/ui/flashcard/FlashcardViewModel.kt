@@ -55,7 +55,7 @@ class FlashcardViewModel(
                     resetShownClock()
                     loadState = UiState.Success(Unit)
                 },
-                onFailure = { loadState = UiState.Error(it.message ?: res.string(R.string.error_load_deck)) },
+                onFailure = { loadState = UiState.Error(res.error(it, R.string.error_load_deck)) },
             )
         }
     }

@@ -2,6 +2,7 @@ package uz.tayanch.app.ui.jobs
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,11 +23,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +54,7 @@ fun JobsScreen(
             data = data,
             query = vm.query,
             category = vm.category,
-            visible = vm.filter(data.vacancies),
+            searching = vm.searching,
             onQuery = vm::onQuery,
             onCategory = vm::selectCategory,
             onOpenVacancy = onOpenVacancy,
@@ -65,7 +69,7 @@ private fun JobsContent(
     data: VacancyListResponse,
     query: String,
     category: String,
-    visible: List<VacancyDto>,
+    searching: Boolean,
     onQuery: (String) -> Unit,
     onCategory: (String) -> Unit,
     onOpenVacancy: (String) -> Unit,
@@ -86,12 +90,14 @@ private fun JobsContent(
                 FilterChip(selected = category == cat, onClick = { onCategory(cat) }, label = { Text(cat) })
             }
         }
-        Spacer(Modifier.height(12.dp))
-        if (visible.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.Center) {
+            if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (data.vacancies.isEmpty()) {
             Text(stringResource(R.string.jobs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(visible, key = { it.id }) { v -> VacancyCard(v, onOpenVacancy) }
+                items(data.vacancies, key = { it.id }) { v -> VacancyCard(v, onOpenVacancy) }
             }
         }
     }
@@ -102,15 +108,18 @@ private fun JobsContent(
 private fun VacancyCard(v: VacancyDto, onOpen: (String) -> Unit) {
     Card(Modifier.fillMaxWidth().clickable { onOpen(v.id) }) {
         Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CompanyLogo(v.company, v.logo_url, 40.dp)
+                Spacer(Modifier.width(12.dp))
                 Text(v.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(6.dp)) {
                     Text(v.level, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }
+            Spacer(Modifier.height(6.dp))
             Text("${v.company} · ${v.location} · ${v.type}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            Text(v.salary, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(formatSalary(v.salary), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             if (v.tags.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -133,7 +142,7 @@ private fun JobsScreenPreview() {
             data = PreviewSamples.vacancyList,
             query = "",
             category = "Barchasi",
-            visible = PreviewSamples.vacancyList.vacancies,
+            searching = false,
             onQuery = {},
             onCategory = {},
             onOpenVacancy = {},

@@ -47,7 +47,7 @@ class ResumeViewModel(
         viewModelScope.launch {
             state = runCatching { repo.getResumeInfo() }.fold(
                 onSuccess = { ResumeUiState(info = it) },
-                onFailure = { ResumeUiState(error = it.message ?: res.string(R.string.error_request_failed)) },
+                onFailure = { ResumeUiState(error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }
@@ -64,7 +64,7 @@ class ResumeViewModel(
             }
             state = result.fold(
                 onSuccess = { ResumeUiState(info = it, message = res.string(R.string.resume_pdf_uploaded)) },
-                onFailure = { state.copy(loading = false, error = it.message ?: res.string(R.string.error_request_failed)) },
+                onFailure = { state.copy(loading = false, error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }
@@ -75,7 +75,7 @@ class ResumeViewModel(
         viewModelScope.launch {
             state = runCatching { repo.deleteResume() }.fold(
                 onSuccess = { ResumeUiState(info = null, message = it.message) },
-                onFailure = { state.copy(loading = false, error = it.message ?: res.string(R.string.error_request_failed)) },
+                onFailure = { state.copy(loading = false, error = res.error(it, R.string.error_request_failed)) },
             )
         }
     }

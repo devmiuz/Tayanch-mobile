@@ -25,6 +25,7 @@ import uz.tayanch.app.data.dto.AuthResponse
 import uz.tayanch.app.data.dto.CareerHubDto
 import uz.tayanch.app.data.dto.ContentDetailDto
 import uz.tayanch.app.data.dto.InterestsResponse
+import uz.tayanch.app.data.dto.InterviewSessionDto
 import uz.tayanch.app.data.dto.LeaderboardResponse
 import uz.tayanch.app.data.dto.LoginRequest
 import uz.tayanch.app.data.dto.MajorsResponse
@@ -32,6 +33,7 @@ import uz.tayanch.app.data.dto.OnboardingRequest
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.PublicKeyResponse
 import uz.tayanch.app.data.dto.QuizGradeResponse
+import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.dto.QuizSubmitRequest
 import uz.tayanch.app.data.dto.RefreshRequest
 import uz.tayanch.app.data.dto.RegisterRequest
@@ -106,12 +108,21 @@ class TayanchRepository(
     suspend fun getGlobalQuiz(): ContentDetailDto =
         client.get(ApiRoutes.content + "quiz-global") { parameter("interests", interestCsv()) }.body()
 
-    /** Arena deck assembled from the user's selected interests. */
-    suspend fun getBattleDeck(): ContentDetailDto =
+    /** Offline demo only: the real server sends questions one by one, inside the battle. */
+    suspend fun getDemoBattleDeck(): ContentDetailDto =
         client.get(ApiRoutes.arenaDeck) { parameter("interests", interestCsv()) }.body()
 
-    suspend fun findOpponent(): OpponentDto =
+    /** Offline demo only: the real server pairs live players over the WebSocket. */
+    suspend fun findDemoOpponent(): OpponentDto =
         client.post(ApiRoutes.arenaFind).body()
+
+    /** May I enter the Arena? Throws the server's own explanation when not. */
+    suspend fun checkArenaEntry(): SimpleStatusResponse =
+        client.post(ApiRoutes.arenaFind).okBody()
+
+    /** Pillar 4 — reveals one question; the server's clock for it starts here. */
+    suspend fun startQuestion(questionId: String): QuizQuestionDto =
+        client.post(ApiRoutes.quizStart) { parameter("qid", questionId) }.okBody()
 
     /** Submits only the user's choice; the server grades it (Pillar 3). */
     suspend fun gradeQuestion(submit: QuizSubmitRequest): QuizGradeResponse =
@@ -119,8 +130,7 @@ class TayanchRepository(
             parameter("qid", submit.question_id)
             parameter("opts", submit.selected_option_ids.joinToString(","))
             parameter("input", submit.input_answer ?: "")
-            parameter("ms", submit.elapsed_ms)
-        }.body()
+        }.okBody()
 
     suspend fun submitAssignment(req: AssignmentSubmitRequest): SimpleStatusResponse =
         client.post(ApiRoutes.assignmentSubmit) { setBody(req) }.body()
@@ -128,14 +138,23 @@ class TayanchRepository(
     suspend fun requestMockInterview(): SimpleStatusResponse =
         client.post(ApiRoutes.mockRequest).body()
 
-    suspend fun getVacancies(): VacancyListResponse =
-        client.get(ApiRoutes.vacancies).body()
+    /** Status of the candidate's interview; carries the video token once accepted. */
+    suspend fun getInterviewSession(): InterviewSessionDto =
+        client.get(ApiRoutes.mockSession).body()
+
+    /** Search and category filter run on the server. */
+    suspend fun getVacancies(query: String, category: String): VacancyListResponse =
+        client.get(ApiRoutes.vacancies) {
+            if (query.isNotEmpty()) parameter("q", query)
+            parameter("category", category)
+        }.okBody()
 
     suspend fun getVacancy(id: String): VacancyDto =
         client.get(ApiRoutes.vacancy + id).body()
 
+    /** The server attaches the stored resume; without one it refuses (409). */
     suspend fun applyVacancy(id: String): SimpleStatusResponse =
-        client.post(ApiRoutes.vacancyApply) { setBody(mapOf("vacancy_id" to id)) }.body()
+        client.post(ApiRoutes.vacancyApply) { setBody(mapOf("vacancy_id" to id)) }.okBody()
 
     // ------------------- Pillar 24: password reset by SMS -------------------
 

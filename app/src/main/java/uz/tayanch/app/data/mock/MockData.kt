@@ -104,7 +104,7 @@ object MockData {
           "velocity": {
             "target_salary": 1200,
             "weekly_xp": 450,
-            "projection_text": "Haftasiga 450 XP sur'atida Middle suhbat bosqichiga ~2.5 oyda yetasiz."
+            "projection_text": "Haftasiga 450 XP sur'atida Middle intervyu bosqichiga ~2.5 oyda yetasiz."
           },
           "focus": {
             "average_focus_time": "4m 12s",
@@ -163,35 +163,35 @@ object MockData {
     // ----- Vacancies (job board) -----
 
     private fun vac(
-        id: String, title: String, company: String, salary: String, location: String,
+        id: String, title: String, company: String, salary: Int, location: String,
         type: String, category: String, level: String, tags: String, desc: String, reqs: String,
     ) = """
         {
-          "id": "$id", "title": "$title", "company": "$company", "salary": "$salary",
+          "id": "$id", "title": "$title", "company": "$company", "salary": $salary,
           "location": "$location", "type": "$type", "category": "$category", "level": "$level",
-          "tags": [$tags], "posted_at": "2 kun oldin", "is_applied": false,
+          "tags": [$tags], "posted_at": "2 kun oldin",
           "description": "$desc",
           "requirements": [$reqs]
         }
     """.trimIndent()
 
     val vacancyDetails: Map<String, String> = mapOf(
-        "v1" to vac("v1", "Junior Android dasturchi", "EPAM Systems", "8 000 000 UZS", "Toshkent", "Toʻliq stavka", "Mobil ishlab chiqish", "Junior",
+        "v1" to vac("v1", "Junior Android dasturchi", "EPAM Systems", 8_000_000, "Toshkent", "Toʻliq stavka", "Mobil ishlab chiqish", "Junior",
             "\"Kotlin\", \"Jetpack Compose\"", "Kotlin va Jetpack Compose asosida mobil ilovalar ishlab chiqish. Jamoaviy ishlash va Git bilan tanishlik talab etiladi.",
             "\"Kotlin asoslari\", \"Jetpack Compose\", \"REST API\", \"Git\""),
-        "v2" to vac("v2", "SOC tahlilchisi", "UZINFOCOM", "12 000 000 UZS", "Toshkent", "Toʻliq stavka", "Kiberxavfsizlik", "Middle",
+        "v2" to vac("v2", "SOC tahlilchisi", "UZINFOCOM", 12_000_000, "Toshkent", "Toʻliq stavka", "Kiberxavfsizlik", "Middle",
             "\"SIEM\", \"OWASP\"", "Xavfsizlik hodisalarini monitoring qilish va insidentlarga javob berish. SIEM tizimlari bilan ishlash tajribasi.",
             "\"SIEM (Splunk/ELK)\", \"OWASP Top 10\", \"Tarmoq protokollari\", \"Ingliz tili B2\""),
-        "v3" to vac("v3", "Backend dasturchi (Python/FastAPI)", "PayMe", "15 000 000 UZS", "Masofaviy", "Masofaviy", "Backend", "Middle",
+        "v3" to vac("v3", "Backend dasturchi (Python/FastAPI)", "PayMe", 15_000_000, "Masofaviy", "Masofaviy", "Backend", "Middle",
             "\"Python\", \"FastAPI\", \"PostgreSQL\"", "Yuqori yuklamali toʻlov tizimlari uchun API ishlab chiqish. Asinxron Python va PostgreSQL optimallashtirish.",
             "\"Python 3.11+\", \"FastAPI\", \"PostgreSQL\", \"Docker\""),
-        "v4" to vac("v4", "Junior Python dasturchi", "Click", "9 000 000 UZS", "Toshkent", "Gibrid", "Backend", "Junior",
+        "v4" to vac("v4", "Junior Python dasturchi", "Click", 9_000_000, "Toshkent", "Gibrid", "Backend", "Junior",
             "\"Python\", \"Django\"", "Python va Django yordamida veb-ilovalar uchun backend ishlab chiqish.",
             "\"Python asoslari\", \"OOP\", \"SQL\", \"Git\""),
-        "v5" to vac("v5", "UI/UX dizayner", "Uzum", "9 000 000 UZS", "Toshkent", "Gibrid", "Dizayn", "Junior",
+        "v5" to vac("v5", "UI/UX dizayner", "Uzum", 9_000_000, "Toshkent", "Gibrid", "Dizayn", "Junior",
             "\"Figma\", \"Material 3\"", "Mahsulot uchun zamonaviy, foydalanuvchiga qulay interfeyslar dizayni.",
             "\"Figma\", \"Material Design 3\", \"Tipografika\", \"Portfolio\""),
-        "v6" to vac("v6", "Grafik dizayner", "Korzinka", "7 000 000 UZS", "Toshkent", "Toʻliq stavka", "Dizayn", "Junior",
+        "v6" to vac("v6", "Grafik dizayner", "Korzinka", 7_000_000, "Toshkent", "Toʻliq stavka", "Dizayn", "Junior",
             "\"Photoshop\", \"Illustrator\"", "Brending, ijtimoiy tarmoq va reklama materiallari uchun grafik dizayn.",
             "\"Rang nazariyasi\", \"Tipografika\", \"Adobe Illustrator\", \"Portfolio\""),
     )

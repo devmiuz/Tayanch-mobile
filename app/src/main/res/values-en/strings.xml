@@ -151,13 +151,11 @@
     <string name="quiz_pending_sync">%1$d answer(s) queued to sync</string>
     <string name="btn_done">Done</string>
 
-    <string name="battle_searching">Finding an opponent in your major…</string>
+    <string name="battle_searching">Finding an opponent…</string>
     <string name="battle_handshake_note">Secure handshake over WSS · JWT verified before the socket opens</string>
     <string name="battle_security_note">Each round is graded server-side; ties break on fastest correct answers</string>
     <string name="battle_round">Round %1$d of %2$d</string>
     <string name="btn_lock_answer">Lock in answer</string>
-    <string name="btn_see_result">See result</string>
-    <string name="btn_next_round">Next round</string>
     <string name="battle_you">You</string>
     <string name="battle_vs">vs</string>
     <string name="battle_correct">%1$s: ✓ correct</string>
@@ -167,6 +165,12 @@
     <string name="battle_draw">Draw</string>
     <string name="battle_final_score">Final score %1$d–%2$d.</string>
     <string name="battle_tie_speed">Tie on score — decided by speed (%1$s s faster).</string>
+    <string name="battle_no_opponent">No opponent right now. Please try again shortly.</string>
+    <string name="battle_search_stopped">The search was stopped.</string>
+    <string name="battle_connection_lost">Connection to the server was lost; the battle did not finish.</string>
+    <string name="battle_waiting_opponent">Waiting for your opponent…</string>
+    <string name="battle_moving_on">Moving on…</string>
+    <string name="battle_forfeit_win">Your opponent left – technical win.</string>
     <string name="btn_back_career">Back to Career</string>
 
     <string name="error_load_roadmap">Couldn\'t load your roadmap</string>
@@ -191,6 +195,11 @@
     <string name="jobs_subtitle">Open vacancies on the market — search and apply.</string>
     <string name="vacancy_apply">Apply</string>
     <string name="vacancy_applied">Applied ✓</string>
+    <string name="vacancy_accepted">Your application was accepted</string>
+    <string name="vacancy_rejected">Your application was declined</string>
+    <string name="vacancy_needs_resume">Your resume is sent with the application. Upload a PDF resume first.</string>
+    <string name="vacancy_add_resume">Upload resume</string>
+    <string name="cancel">Cancel</string>
     <string name="vacancy_description">Description</string>
     <string name="vacancy_requirements">Requirements</string>
     <string name="error_load_jobs">Couldn\'t load vacancies</string>
@@ -220,7 +229,7 @@
     <string name="otp_resend_in">Resend in %1$d s</string>
     <string name="otp_back_to_login">Back to sign in</string>
     <string name="resume_pdf_title">PDF resume</string>
-    <string name="resume_pdf_hint">PDF only, up to 5 MB. The file is stored AES-256 encrypted on the server and only the interviewer assigned to your session can view it.</string>
+    <string name="resume_pdf_hint">PDF only, up to 5 MB. The file is stored AES-256 encrypted on the server and only the interviewer assigned to your session and employers you apply to can view it.</string>
     <string name="resume_pdf_none">No PDF resume uploaded yet</string>
     <string name="resume_pdf_info">%1$s · %2$s</string>
     <string name="resume_pdf_upload">Upload PDF</string>
@@ -233,11 +242,21 @@
     <string name="interview_title">Mock interview</string>
     <string name="interview_connecting">Connecting…</string>
     <string name="interview_you">You</string>
-    <string name="interview_candidate">Candidate</string>
     <string name="interview_mute">Mute</string>
     <string name="interview_camera">Camera</string>
     <string name="interview_end">End</string>
-    <string name="interview_context">Candidate: %1$s · %2$s · rank #%3$d</string>
+    <string name="interview_waiting">Your request is in the queue. The interview starts as soon as an interviewer accepts it.</string>
+    <string name="interview_waiting_peer">Waiting for the interviewer…</string>
+    <string name="interview_peer">Interviewer: %1$s</string>
+    <string name="interview_reconnecting">Reconnecting…</string>
+    <string name="interview_permission">Allow the camera and microphone for the interview.</string>
+    <string name="interview_grant">Allow</string>
+    <string name="interview_rejected">The interviewer declined the request. You can send a new one later.</string>
+    <string name="interview_finished">The interview is over.</string>
+    <string name="interview_finished_score">The interview is over. Your score: %1$d</string>
+    <string name="interview_failed">The video call could not be started. Please try again.</string>
+    <string name="interview_no_service">Video calls do not work in demo mode: no video service is connected.</string>
+    <string name="interview_leave">Leave</string>
 
     <string name="offline_title">No internet connection</string>
     <string name="offline_body">Check your connection and try again.</string>

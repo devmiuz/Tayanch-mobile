@@ -52,7 +52,7 @@ class ProfileViewModel(
                 ProfileData(merged, board)
             }.fold(
                 onSuccess = { state = UiState.Success(it) },
-                onFailure = { state = UiState.Error(it.message ?: res.string(R.string.error_load_profile)) },
+                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_profile)) },
             )
         }
     }

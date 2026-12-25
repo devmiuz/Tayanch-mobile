@@ -18,6 +18,9 @@ data class ContentDetailDto(
     val url: String? = null,
     val estimated_minutes: Int = 0,
     val flashcards: List<FlashcardDto> = emptyList(),
+    /** A quiz lists only ids; each question is fetched when it starts (/quiz/start). */
+    val question_ids: List<String> = emptyList(),
+    /** Filled only in the offline demo's Arena deck. */
     val questions: List<QuizQuestionDto> = emptyList(),
 )
 
@@ -55,16 +58,15 @@ data class QuizOptionDto(
 )
 
 /**
- * What the client submits. [elapsed_ms] is measured with SystemClock
- * .elapsedRealtime() so changing the phone clock can't buy extra time
- * (Pillar 4). The server independently re-checks its own timestamp.
+ * What the client submits: only the choice. The answer time is measured by the
+ * server from its own /quiz/start timestamp, so the client never reports it
+ * (Pillar 4).
  */
 @Serializable
 data class QuizSubmitRequest(
     val question_id: String,
     val selected_option_ids: List<String> = emptyList(),
     val input_answer: String? = null,
-    val elapsed_ms: Long,
 )
 
 /** Server grades and returns the verdict — the only place correctness lives. */

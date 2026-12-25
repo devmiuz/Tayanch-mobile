@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
+import uz.tayanch.app.data.arena.ArenaEvent.Winner
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.ErrorBox
@@ -74,7 +74,7 @@ fun BattleScreen(
     when (vm.loadState) {
         is UiState.Loading -> Searching()
         is UiState.Error -> ErrorBox((vm.loadState as UiState.Error).message, onRetry = vm::load)
-        is UiState.Success -> if (vm.isComplete) BattleResult(vm, onFinish) else BattleActive(vm, onFinish)
+        is UiState.Success -> if (vm.isComplete) BattleResult(vm, onFinish) else BattleActive(vm)
     }
 }
 
@@ -99,7 +99,7 @@ private fun Searching() {
 }
 
 @Composable
-private fun BattleActive(vm: BattleViewModel, onFinish: () -> Unit) {
+private fun BattleActive(vm: BattleViewModel) {
     val q = vm.current ?: return
     var remaining by remember(vm.index) { mutableIntStateOf(q.duration_sec) }
     LaunchedEffect(vm.index, vm.inResult) {
@@ -123,13 +123,11 @@ private fun BattleActive(vm: BattleViewModel, onFinish: () -> Unit) {
         remaining = remaining,
         selected = vm.selected,
         inResult = vm.inResult,
-        grading = vm.grading,
-        isLast = vm.isLast,
+        answered = vm.answered,
         lastMyCorrect = vm.lastMyCorrect,
         lastOppCorrect = vm.lastOppCorrect,
         onChoose = vm::choose,
         onSubmit = { vm.submit() },
-        onNext = vm::next,
     )
 }
 
@@ -144,13 +142,11 @@ private fun BattleRound(
     remaining: Int,
     selected: String?,
     inResult: Boolean,
-    grading: Boolean,
-    isLast: Boolean,
+    answered: Boolean,
     lastMyCorrect: Boolean?,
     lastOppCorrect: Boolean,
     onChoose: (String) -> Unit,
     onSubmit: () -> Unit,
-    onNext: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
         ScoreHeader(myScore, oppScore, opponentName, remaining, inResult)
@@ -171,7 +167,7 @@ private fun BattleRound(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clickable(enabled = !inResult) { onChoose(option.id) },
+                        .clickable(enabled = !inResult && !answered) { onChoose(option.id) },
                 ) {
                     Text(option.text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
                 }
@@ -188,15 +184,17 @@ private fun BattleRound(
 
         Surface(shadowElevation = 8.dp) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                if (!inResult) {
-                    Button(shape = TayanchControl.Shape, onClick = onSubmit, enabled = selected != null && !grading, modifier = Modifier.fillMaxWidth()) {
-                        if (grading) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
-                        else Text(stringResource(R.string.btn_lock_answer))
-                    }
-                } else {
-                    Button(shape = TayanchControl.Shape, onClick = onNext, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(if (isLast) R.string.btn_see_result else R.string.btn_next_round))
-                    }
+                // The server moves both players on, so there is no "next" button.
+                Button(shape = TayanchControl.Shape, onClick = onSubmit, enabled = selected != null && !answered && !inResult, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(
+                            when {
+                                inResult -> R.string.battle_moving_on
+                                answered -> R.string.battle_waiting_opponent
+                                else -> R.string.btn_lock_answer
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -243,8 +241,8 @@ private fun ResultChip(name: String, correct: Boolean) {
 @Composable
 private fun BattleResult(vm: BattleViewModel, onFinish: () -> Unit) {
     val title = when (vm.winner) {
-        "YOU" -> stringResource(R.string.battle_victory)
-        "OPPONENT" -> stringResource(R.string.battle_defeat)
+        Winner.YOU -> stringResource(R.string.battle_victory)
+        Winner.OPPONENT -> stringResource(R.string.battle_defeat)
         else -> stringResource(R.string.battle_draw)
     }
     Column(
@@ -276,13 +274,11 @@ private fun BattleScreenPreview() {
             remaining = 12,
             selected = "C",
             inResult = false,
-            grading = false,
-            isLast = false,
+            answered = false,
             lastMyCorrect = null,
             lastOppCorrect = false,
             onChoose = {},
             onSubmit = {},
-            onNext = {},
         )
     }
 }

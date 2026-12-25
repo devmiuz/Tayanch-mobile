@@ -96,7 +96,7 @@ internal object PreviewSamples {
         id = "u1", full_name = "Jasur Abdullaev", current_level = "Strong Junior", target_level = "Middle",
         current_xp = 1180, expected_salary = 1200, global_rank = 3,
         ai_motivation = "Siz Strong Junior darajasidasiz va 1200 USD maoshni maqsad qilgansiz. Inyeksiya mavzusini yakunlang — Middle qo'l ostingizda.",
-        velocity = CareerVelocityDto(1200, 450, "Haftasiga 450 XP sur'atida Middle suhbat bosqichiga ~2.5 oyda yetasiz."),
+        velocity = CareerVelocityDto(1200, 450, "Haftasiga 450 XP sur'atida Middle intervyu bosqichiga ~2.5 oyda yetasiz."),
         focus = FocusStatsDto("4m 12s", "Past (0.8 / maqola)"),
         badges = listOf(
             BadgeDto("b1", "Birinchi qadam", "🩸", true),
@@ -161,7 +161,7 @@ internal object PreviewSamples {
     )
     val onboardingMajors = onboardingState.majors
 
-    private fun vac(id: String, title: String, company: String, salary: String, level: String, cat: String, tags: List<String>) =
+    private fun vac(id: String, title: String, company: String, salary: Int, level: String, cat: String, tags: List<String>) =
         VacancyDto(
             id = id, title = title, company = company, salary = salary, location = "Toshkent",
             type = "Toʻliq stavka", category = cat, level = level, tags = tags,
@@ -171,9 +171,9 @@ internal object PreviewSamples {
     val vacancyList = VacancyListResponse(
         categories = listOf("Barchasi", "Mobil ishlab chiqish", "Kiberxavfsizlik", "Backend", "Frontend"),
         vacancies = listOf(
-            vac("v1", "Junior Android dasturchi", "EPAM Systems", "8 000 000 UZS", "Junior", "Mobil ishlab chiqish", listOf("Kotlin", "Jetpack Compose")),
-            vac("v2", "SOC tahlilchisi", "UZINFOCOM", "12 000 000 UZS", "Middle", "Kiberxavfsizlik", listOf("SIEM", "OWASP")),
-            vac("v3", "Backend dasturchi (FastAPI)", "PayMe", "15 000 000 UZS", "Middle", "Backend", listOf("Python", "FastAPI")),
+            vac("v1", "Junior Android dasturchi", "EPAM Systems", 8_000_000, "Junior", "Mobil ishlab chiqish", listOf("Kotlin", "Jetpack Compose")),
+            vac("v2", "SOC tahlilchisi", "UZINFOCOM", 12_000_000, "Middle", "Kiberxavfsizlik", listOf("SIEM", "OWASP")),
+            vac("v3", "Backend dasturchi (FastAPI)", "PayMe", 15_000_000, "Middle", "Backend", listOf("Python", "FastAPI")),
         ),
     )
 

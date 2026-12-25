@@ -12,8 +12,13 @@ coroutines = "1.10.2"
 biometric = "1.1.0"
 koin = "4.2.1"
 rootbeer = "0.1.1"
+agora = "4.6.4"
+coil = "3.3.0"
 
 [libraries]
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
+agora-rtc = { group = "io.agora.rtc", name = "lite-sdk", version.ref = "agora" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 rootbeer = { group = "com.scottyab", name = "rootbeer-lib", version.ref = "rootbeer" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
