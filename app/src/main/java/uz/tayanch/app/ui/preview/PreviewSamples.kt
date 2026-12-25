@@ -27,8 +27,8 @@ import uz.tayanch.app.data.dto.TopicDto
 import uz.tayanch.app.data.dto.UserProfileDto
 import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.dto.VacancyListResponse
-import uz.tayanch.app.ui.auth.AuthUiState
-import uz.tayanch.app.ui.onboarding.OnboardingUiState
+import uz.tayanch.app.ui.auth.AuthState
+import uz.tayanch.app.ui.onboarding.OnboardingState
 import uz.tayanch.app.ui.profile.ProfileData
 
 /**
@@ -142,12 +142,12 @@ internal object PreviewSamples {
 
     val opponent = OpponentDto("Timur B.", "Middle", 42)
 
-    val authState = AuthUiState(
+    val authState = AuthState(
         isRegister = true, phone = "+998901234567", fullName = "Jasur Abdullaev",
         age = "21", password = "correct horse battery staple",
     )
 
-    val onboardingState = OnboardingUiState(
+    val onboardingState = OnboardingState(
         majorsLoading = false,
         majors = listOf(MajorDto("m1", "Kiberxavfsizlikni boshqarish"), MajorDto("m2", "Dasturiy injiniring")),
         selectedMajor = "Kiberxavfsizlikni boshqarish",
@@ -159,7 +159,6 @@ internal object PreviewSamples {
         selectedInterestIds = setOf("i1"),
         interestsHasMore = true, aiGenerated = true, salary = "1200",
     )
-    val onboardingMajors = onboardingState.majors
 
     private fun vac(id: String, title: String, company: String, salary: Int, level: String, cat: String, tags: List<String>) =
         VacancyDto(

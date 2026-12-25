@@ -1,9 +1,5 @@
 package uz.tayanch.app.ui.auth
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,8 +11,9 @@ import uz.tayanch.app.data.dto.PasswordResetConfirm
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.BreachCheck
 import uz.tayanch.app.data.security.CryptoTransit
+import uz.tayanch.app.ui.mvi.MviViewModel
 
-data class PasswordResetUiState(
+data class PasswordResetState(
     val phone: String = "+998",
     val code: String = "",
     val newPassword: String = "",
@@ -26,7 +23,18 @@ data class PasswordResetUiState(
     val resendIn: Int = 0,
     val info: String? = null,
     val error: String? = null,
-)
+) {
+    val canSend: Boolean get() = phone.count(Char::isDigit) >= 12 && !loading && resendIn == 0
+    val canConfirm: Boolean get() = code.length == 6 && estimatePassword(newPassword).score >= 3 && !loading
+}
+
+sealed interface PasswordResetIntent {
+    data class Phone(val value: String) : PasswordResetIntent
+    data class Code(val value: String) : PasswordResetIntent
+    data class NewPassword(val value: String) : PasswordResetIntent
+    data object SendCode : PasswordResetIntent
+    data object Confirm : PasswordResetIntent
+}
 
 /**
  * Pillar 24 — password reset by SMS one-time code.
@@ -40,40 +48,40 @@ data class PasswordResetUiState(
 class PasswordResetViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
-) : ViewModel() {
-
-    var state by mutableStateOf(PasswordResetUiState())
-        private set
+) : MviViewModel<PasswordResetState, PasswordResetIntent, Nothing>(PasswordResetState()) {
 
     private var countdown: Job? = null
 
-    fun onPhone(v: String) { state = state.copy(phone = v.filter { it.isDigit() || it == '+' }.take(13), error = null) }
-    fun onCode(v: String) { state = state.copy(code = v.filter(Char::isDigit).take(6), error = null) }
-    fun onPassword(v: String) { state = state.copy(newPassword = v.take(64), error = null) }
+    override fun onIntent(intent: PasswordResetIntent) {
+        when (intent) {
+            is PasswordResetIntent.Phone ->
+                reduce { copy(phone = intent.value.filter { it.isDigit() || it == '+' }.take(13), error = null) }
+            is PasswordResetIntent.Code -> reduce { copy(code = intent.value.filter(Char::isDigit).take(6), error = null) }
+            is PasswordResetIntent.NewPassword -> reduce { copy(newPassword = intent.value.take(64), error = null) }
+            PasswordResetIntent.SendCode -> sendCode()
+            PasswordResetIntent.Confirm -> confirm()
+        }
+    }
 
-    val canSend: Boolean get() = state.phone.count(Char::isDigit) >= 12 && !state.loading && state.resendIn == 0
-    val canConfirm: Boolean
-        get() = state.code.length == 6 && estimatePassword(state.newPassword).score >= 3 && !state.loading
-
-    fun sendCode() {
-        if (!canSend) return
-        state = state.copy(loading = true, error = null)
+    private fun sendCode() {
+        if (!current.canSend) return
+        reduce { copy(loading = true, error = null) }
         viewModelScope.launch {
-            runCatching { repo.requestPasswordReset(state.phone) }.fold(
+            runCatching { repo.requestPasswordReset(current.phone) }.fold(
                 onSuccess = { r ->
-                    state = state.copy(loading = false, codeSent = true, info = r.message)
+                    reduce { copy(loading = false, codeSent = true, info = r.message) }
                     startCountdown()
                 },
-                onFailure = { e -> state = state.copy(loading = false, error = res.error(e, R.string.error_request_failed)) },
+                onFailure = { e -> reduce { copy(loading = false, error = res.error(e, R.string.error_request_failed)) } },
             )
         }
     }
 
-    fun confirm() {
-        if (!canConfirm) return
-        state = state.copy(loading = true, error = null)
+    private fun confirm() {
+        val s = current
+        if (!s.canConfirm) return
+        reduce { copy(loading = true, error = null) }
         viewModelScope.launch {
-            val s = state
             val pwChars = s.newPassword.toCharArray()
             val result = runCatching {
                 if (BreachCheck.isBreached(s.newPassword)) {
@@ -84,8 +92,8 @@ class PasswordResetViewModel(
             }
             pwChars.fill(' ')
             result.fold(
-                onSuccess = { r -> state = PasswordResetUiState(done = true, info = r.message) },
-                onFailure = { e -> state = state.copy(loading = false, error = res.error(e, R.string.error_request_failed)) },
+                onSuccess = { r -> reduce { PasswordResetState(done = true, info = r.message) } },
+                onFailure = { e -> reduce { copy(loading = false, error = res.error(e, R.string.error_request_failed)) } },
             )
         }
     }
@@ -103,7 +111,7 @@ class PasswordResetViewModel(
         countdown?.cancel()
         countdown = viewModelScope.launch {
             for (s in RESEND_SECONDS downTo 0) {
-                state = state.copy(resendIn = s)
+                reduce { copy(resendIn = s) }
                 if (s > 0) delay(1_000)
             }
         }

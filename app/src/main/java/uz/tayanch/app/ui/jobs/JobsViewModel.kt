@@ -1,9 +1,5 @@
 package uz.tayanch.app.ui.jobs
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
@@ -19,24 +15,41 @@ import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.mvi.MviViewModel
+
+data class JobsState(
+    val vacancies: UiState<VacancyListResponse> = UiState.Loading,
+    val query: String = "",
+    val category: String = "Barchasi",
+    /** A new result is on its way; the previous one stays on screen meanwhile. */
+    val searching: Boolean = false,
+)
+
+sealed interface JobsIntent {
+    data class Search(val query: String) : JobsIntent
+    data class SelectCategory(val category: String) : JobsIntent
+    data object Retry : JobsIntent
+}
 
 class JobsViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
-) : ViewModel() {
+) : MviViewModel<JobsState, JobsIntent, Nothing>(JobsState()) {
 
-    var state by mutableStateOf<UiState<VacancyListResponse>>(UiState.Loading); private set
-    var query by mutableStateOf(""); private set
-    var category by mutableStateOf("Barchasi"); private set
-
-    /** A new result is on its way; the previous one stays on screen meanwhile. */
-    var searching by mutableStateOf(false); private set
-
-    private val typed = MutableStateFlow("")
-    private val chosen = MutableStateFlow(category)
     private val retries = MutableStateFlow(0)
 
     init { observeSearch() }
+
+    override fun onIntent(intent: JobsIntent) {
+        when (intent) {
+            is JobsIntent.Search -> reduce { copy(query = intent.query.take(40)) }
+            is JobsIntent.SelectCategory -> reduce { copy(category = intent.category) }
+            JobsIntent.Retry -> {
+                reduce { copy(vacancies = UiState.Loading) }
+                retries.value++
+            }
+        }
+    }
 
     /**
      * Debounce: the request leaves only after [DEBOUNCE_MS] without typing, not on
@@ -45,39 +58,25 @@ class JobsViewModel(
      */
     @OptIn(FlowPreview::class)
     private fun observeSearch() {
-        val words = typed.map { it.trim() }
+        val words = state.map { it.query.trim() }.distinctUntilChanged()
             .debounce { if (it.isEmpty()) 0L else DEBOUNCE_MS }
             .distinctUntilChanged()
+        val category = state.map { it.category }.distinctUntilChanged()
         viewModelScope.launch {
-            combine(words, chosen, retries) { q, c, _ -> q to c }.collectLatest { (q, c) -> search(q, c) }
+            combine(words, category, retries) { q, c, _ -> q to c }.collectLatest { (q, c) -> search(q, c) }
         }
     }
 
     private suspend fun search(q: String, c: String) {
-        searching = true
-        try {
-            state = UiState.Success(repo.getVacancies(q, c))
+        reduce { copy(searching = true) }
+        val result = try {
+            UiState.Success(repo.getVacancies(q, c))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            state = UiState.Error(res.error(e, R.string.error_load_jobs))
+            UiState.Error(res.error(e, R.string.error_load_jobs))
         }
-        searching = false
-    }
-
-    fun load() {
-        state = UiState.Loading
-        retries.value++
-    }
-
-    fun onQuery(q: String) {
-        query = q.take(40)
-        typed.value = query
-    }
-
-    fun selectCategory(c: String) {
-        category = c
-        chosen.value = c
+        reduce { copy(vacancies = result, searching = false) }
     }
 
     private companion object { const val DEBOUNCE_MS = 300L }

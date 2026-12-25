@@ -44,29 +44,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.koin.androidx.compose.koinViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import uz.tayanch.app.ui.theme.SuccessGreen
-import uz.tayanch.app.ui.theme.TayanchControl
-import uz.tayanch.app.ui.theme.TayanchTheme
+import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.Interests
 import uz.tayanch.app.data.dto.ContentNodeDto
@@ -76,7 +64,12 @@ import uz.tayanch.app.data.dto.RoadmapResponse
 import uz.tayanch.app.data.dto.TopicDto
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
+import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
+import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
 fun HomeScreen(
@@ -86,32 +79,38 @@ fun HomeScreen(
     onOpenQuiz: (String) -> Unit,
     vm: HomeViewModel = koinViewModel(),
 ) {
+    val state = vm.collectState()
+    val context = LocalContext.current
+    val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.onIntent(HomeIntent.AssignmentShared)
+    }
+    vm.CollectEffects { effect ->
+        when (effect) {
+            is HomeEffect.OpenShareSheet -> shareSheet.launch(AssignmentShare.chooser(context, effect.pdf))
+        }
+    }
+
     StateContent(
-        vm.state,
+        state.roadmap,
         Modifier
             .padding(contentPadding)
             .fillMaxSize(),
-        onRetry = vm::load
+        onRetry = { vm.onIntent(HomeIntent.Retry) },
     ) { roadmap ->
-        HomeContent(
-            roadmap, contentPadding, onOpenContent, onOpenFlashcard, onOpenQuiz,
-            interests = vm.interests,
-            activeInterestId = vm.activeInterestId,
-            onSelectInterest = vm::selectInterest,
-        )
+        HomeContent(state, roadmap, vm::onIntent, contentPadding, onOpenContent, onOpenFlashcard, onOpenQuiz)
     }
+    if (state.showNextSteps) NextStepsDialog(onDismiss = { vm.onIntent(HomeIntent.DismissNextSteps) })
 }
 
 @Composable
 private fun HomeContent(
+    state: HomeState,
     roadmap: RoadmapResponse,
+    onIntent: (HomeIntent) -> Unit,
     contentPadding: PaddingValues,
     onOpenContent: (String) -> Unit,
     onOpenFlashcard: (String) -> Unit,
     onOpenQuiz: (String) -> Unit,
-    interests: List<Interests.Interest> = emptyList(),
-    activeInterestId: String = "",
-    onSelectInterest: (String) -> Unit = {},
 ) {
     val openNode: (ContentNodeDto) -> Unit = { node ->
         if (!node.is_locked) {
@@ -132,7 +131,7 @@ private fun HomeContent(
     ) {
         // Interest switcher — only when the user picked more than one (each shows
         // its own roadmap). Pillar: shared screens follow the selected interests.
-        if (interests.size > 1) {
+        if (state.interests.size > 1) {
             item {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -140,10 +139,10 @@ private fun HomeContent(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                 ) {
-                    interests.forEach { interest ->
+                    state.interests.forEach { interest ->
                         FilterChip(
-                            selected = interest.id == activeInterestId,
-                            onClick = { onSelectInterest(interest.id) },
+                            selected = interest.id == state.activeInterestId,
+                            onClick = { onIntent(HomeIntent.SelectInterest(interest.id)) },
                             label = { Text("${interest.emoji} ${interest.name}") },
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
@@ -175,7 +174,13 @@ private fun HomeContent(
         roadmap.levels.forEach { level ->
             item { LevelHeader(level) }
             items(level.topics) { topic -> TopicCard(topic, onNode = openNode) }
-            item { LevelAssignmentCard(level) }
+            item {
+                LevelAssignmentCard(
+                    level = level,
+                    loading = state.preparingLevelId == level.level_id,
+                    onShare = { onIntent(HomeIntent.ShareAssignment(level)) },
+                )
+            }
         }
 
         item { Spacer(Modifier.height(88.dp)) } // clearance for the FAB
@@ -304,21 +309,7 @@ private fun ContentNode(node: ContentNodeDto, onNode: (ContentNodeDto) -> Unit) 
 }
 
 @Composable
-private fun LevelAssignmentCard(level: LevelDto) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(false) }
-    var showInstructions by remember { mutableStateOf(false) }
-
-    // Skip the launcher in @Preview — there's no ActivityResultRegistryOwner there.
-    val launcher = if (LocalInspectionMode.current) {
-        null
-    } else {
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            showInstructions = true
-        }
-    }
-
+private fun LevelAssignmentCard(level: LevelDto, loading: Boolean, onShare: () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -357,16 +348,7 @@ private fun LevelAssignmentCard(level: LevelDto) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(TayanchControl.Height),
-                    onClick = {
-                        loading = true
-                        scope.launch {
-                            val uri = withContext(Dispatchers.IO) {
-                                AssignmentShare.createPdf(context, level.assignment.title)
-                            }
-                            launcher?.launch(AssignmentShare.chooser(context, uri))
-                            loading = false
-                        }
-                    },
+                    onClick = onShare,
                 ) {
                     if (loading) {
                         CircularProgressIndicator(
@@ -385,21 +367,16 @@ private fun LevelAssignmentCard(level: LevelDto) {
             }
         }
     }
+}
 
-    if (showInstructions) {
-        AlertDialog(
-            onDismissRequest = { showInstructions = false },
-            confirmButton = {
-                TextButton(onClick = { showInstructions = false }) {
-                    Text(
-                        stringResource(R.string.got_it)
-                    )
-                }
-            },
-            title = { Text(stringResource(R.string.dialog_next_steps_title)) },
-            text = { Text(stringResource(R.string.dialog_next_steps_body)) },
-        )
-    }
+@Composable
+private fun NextStepsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.got_it)) } },
+        title = { Text(stringResource(R.string.dialog_next_steps_title)) },
+        text = { Text(stringResource(R.string.dialog_next_steps_body)) },
+    )
 }
 
 /** Canonical content-type order every topic row renders (read · web · video · cards · test). */
@@ -433,7 +410,9 @@ private fun labelResFor(type: String): Int = when (type) {
 private fun HomeScreenPreview() {
     TayanchTheme {
         HomeContent(
+            state = HomeState(Interests.resolve(emptyList())),
             roadmap = PreviewSamples.roadmap,
+            onIntent = {},
             contentPadding = PaddingValues(0.dp),
             onOpenContent = {},
             onOpenFlashcard = {},

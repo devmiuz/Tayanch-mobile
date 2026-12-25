@@ -38,12 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +54,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.security.SecureScreenEffect
 import uz.tayanch.app.ui.security.findActivity
 import uz.tayanch.app.ui.theme.TayanchControl
@@ -80,20 +77,23 @@ fun InterviewScreen(onEnd: () -> Unit, vm: InterviewViewModel = koinViewModel())
     SecureScreenEffect(antiTapjacking = false)
     val context = LocalContext.current
     val view = LocalView.current
-    var denied by remember { mutableStateOf(false) }
+    val state = vm.collectState()
+    val onIntent = vm::onIntent
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it }) vm.join() else denied = true
+        onIntent(if (result.values.all { it }) InterviewIntent.PermissionsGranted else InterviewIntent.PermissionsDenied)
     }
 
-    LaunchedEffect(vm.phase) {
-        if (vm.phase == InterviewPhase.Accepted) {
-            if (context.canCall()) vm.join() else if (!denied) ask.launch(PERMISSIONS)
+    vm.CollectEffects { effect ->
+        when (effect) {
+            InterviewEffect.AskPermissions ->
+                if (context.canCall()) onIntent(InterviewIntent.PermissionsGranted)
+                else if (!state.permissionDenied) ask.launch(PERMISSIONS)
         }
     }
     LifecycleStartEffect(vm) {
-        vm.onForeground(true)
-        if (context.canCall()) vm.join()   // granted in the system settings meanwhile
-        onStopOrDispose { vm.onForeground(false) }
+        onIntent(InterviewIntent.Foreground(visible = true))
+        if (context.canCall()) onIntent(InterviewIntent.PermissionsGranted)   // granted in the system settings meanwhile
+        onStopOrDispose { onIntent(InterviewIntent.Foreground(visible = false)) }
     }
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -101,14 +101,8 @@ fun InterviewScreen(onEnd: () -> Unit, vm: InterviewViewModel = koinViewModel())
     }
 
     InterviewContent(
-        phase = vm.phase,
-        interviewer = vm.interviewer,
-        micOn = vm.micOn,
-        cameraOn = vm.cameraOn,
-        permissionDenied = denied,
-        onMic = vm::toggleMic,
-        onCamera = vm::toggleCamera,
-        onRetry = vm::start,
+        state = state,
+        onIntent = onIntent,
         onGrant = {
             val activity = context.findActivity()
             if (activity != null && PERMISSIONS.any(activity::shouldShowRequestPermissionRationale)) {
@@ -120,8 +114,8 @@ fun InterviewScreen(onEnd: () -> Unit, vm: InterviewViewModel = koinViewModel())
             }
         },
         onEnd = onEnd,
-        localVideo = { Video(it) { v -> vm.showLocal(v) } },
-        remoteVideo = { uid, m -> key(uid) { Video(m) { v -> vm.showRemote(v, uid) } } },
+        localVideo = { Video(it) { v -> onIntent(InterviewIntent.LocalVideoReady(v)) } },
+        remoteVideo = { uid, m -> key(uid) { Video(m) { v -> onIntent(InterviewIntent.RemoteVideoReady(v, uid)) } } },
     )
 }
 
@@ -132,34 +126,28 @@ private fun Video(modifier: Modifier, attach: (TextureView) -> Unit) {
 
 @Composable
 private fun InterviewContent(
-    phase: InterviewPhase,
-    interviewer: String?,
-    micOn: Boolean,
-    cameraOn: Boolean,
-    permissionDenied: Boolean,
-    onMic: () -> Unit,
-    onCamera: () -> Unit,
-    onRetry: () -> Unit,
+    state: InterviewState,
+    onIntent: (InterviewIntent) -> Unit,
     onGrant: () -> Unit,
     onEnd: () -> Unit,
     localVideo: @Composable (Modifier) -> Unit,
     remoteVideo: @Composable (Int, Modifier) -> Unit,
 ) {
-    val inCall = phase as? InterviewPhase.InCall
+    val inCall = state.phase as? InterviewPhase.InCall
     Box(Modifier.fillMaxSize().background(Color(0xFF0E1116))) {
         // The interviewer — fills the screen.
         val peer = inCall?.peerUid
         if (peer != null) remoteVideo(peer, Modifier.fillMaxSize())
-        else Status(phase, permissionDenied, onRetry, onGrant, Modifier.align(Alignment.Center))
+        else Status(state.phase, state.permissionDenied, { onIntent(InterviewIntent.Retry) }, onGrant, Modifier.align(Alignment.Center))
 
-        if (interviewer != null) {
+        if (state.interviewer != null) {
             Surface(
                 color = Color(0xCC000000),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.statusBarsPadding().padding(16.dp).align(Alignment.TopStart),
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(stringResource(R.string.interview_peer, interviewer), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.interview_peer, state.interviewer), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     if (inCall?.reconnecting == true) {
                         Text(stringResource(R.string.interview_reconnecting), color = Color(0xFFFFC107), style = MaterialTheme.typography.labelSmall)
                     }
@@ -175,7 +163,7 @@ private fun InterviewContent(
                 modifier = Modifier.statusBarsPadding().padding(16.dp).align(Alignment.TopEnd).size(110.dp, 150.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (cameraOn) localVideo(Modifier.fillMaxSize())
+                    if (state.cameraOn) localVideo(Modifier.fillMaxSize())
                     else Icon(Icons.Filled.VideocamOff, contentDescription = null, tint = Color(0xFF9AA4B2), modifier = Modifier.size(40.dp))
                     Text(stringResource(R.string.interview_you), color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp))
                 }
@@ -187,9 +175,9 @@ private fun InterviewContent(
             horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (inCall != null) ControlButton(if (micOn) Icons.Filled.Mic else Icons.Filled.MicOff, stringResource(R.string.interview_mute), Color(0xFF2B313B), onMic)
+            if (inCall != null) ControlButton(if (state.micOn) Icons.Filled.Mic else Icons.Filled.MicOff, stringResource(R.string.interview_mute), Color(0xFF2B313B)) { onIntent(InterviewIntent.ToggleMic) }
             ControlButton(Icons.Filled.CallEnd, stringResource(if (inCall != null) R.string.interview_end else R.string.interview_leave), Color(0xFFD32F2F), onEnd)
-            if (inCall != null) ControlButton(if (cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff, stringResource(R.string.interview_camera), Color(0xFF2B313B), onCamera)
+            if (inCall != null) ControlButton(if (state.cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff, stringResource(R.string.interview_camera), Color(0xFF2B313B)) { onIntent(InterviewIntent.ToggleCamera) }
         }
     }
 }
@@ -239,8 +227,8 @@ private fun ControlButton(icon: ImageVector, label: String, bg: Color, onClick: 
 private fun InterviewScreenPreview() {
     TayanchTheme {
         InterviewContent(
-            phase = InterviewPhase.InCall(), interviewer = "Aziz Tekshiruvchi", micOn = true, cameraOn = false,
-            permissionDenied = false, onMic = {}, onCamera = {}, onRetry = {}, onGrant = {}, onEnd = {},
+            state = InterviewState(InterviewPhase.InCall(), interviewer = "Aziz Tekshiruvchi", cameraOn = false),
+            onIntent = {}, onGrant = {}, onEnd = {},
             localVideo = {}, remoteVideo = { _, _ -> },
         )
     }

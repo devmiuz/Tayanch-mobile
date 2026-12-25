@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.auth
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,12 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import org.koin.androidx.compose.koinViewModel
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,39 +31,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OtpScreen(onBack: () -> Unit, onDone: () -> Unit, vm: PasswordResetViewModel = koinViewModel()) {
-    val s = vm.state
-    OtpContent(
-        state = s,
-        canSend = vm.canSend,
-        canConfirm = vm.canConfirm,
-        onPhone = vm::onPhone,
-        onCode = vm::onCode,
-        onPassword = vm::onPassword,
-        onSend = vm::sendCode,
-        onConfirm = vm::confirm,
-        onBack = onBack,
-        onDone = onDone,
-    )
+    OtpContent(state = vm.collectState(), onIntent = vm::onIntent, onBack = onBack, onDone = onDone)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OtpContent(
-    state: PasswordResetUiState,
-    canSend: Boolean,
-    canConfirm: Boolean,
-    onPhone: (String) -> Unit,
-    onCode: (String) -> Unit,
-    onPassword: (String) -> Unit,
-    onSend: () -> Unit,
-    onConfirm: () -> Unit,
+    state: PasswordResetState,
+    onIntent: (PasswordResetIntent) -> Unit,
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -95,7 +77,7 @@ private fun OtpContent(
 
             OutlinedTextField(
                 value = state.phone,
-                onValueChange = onPhone,
+                onValueChange = { onIntent(PasswordResetIntent.Phone(it)) },
                 label = { Text(stringResource(R.string.field_phone)) },
                 singleLine = true,
                 enabled = !state.codeSent,
@@ -104,7 +86,7 @@ private fun OtpContent(
             )
 
             if (!state.codeSent) {
-                Button(shape = TayanchControl.Shape, onClick = onSend, enabled = canSend, modifier = Modifier.fillMaxWidth()) {
+                Button(shape = TayanchControl.Shape, onClick = { onIntent(PasswordResetIntent.SendCode) }, enabled = state.canSend, modifier = Modifier.fillMaxWidth()) {
                     if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text(stringResource(R.string.otp_send_code))
                 }
@@ -112,7 +94,7 @@ private fun OtpContent(
                 Text(stringResource(R.string.otp_sent, state.phone), style = MaterialTheme.typography.labelMedium, color = SuccessGreen, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = state.code,
-                    onValueChange = onCode,
+                    onValueChange = { onIntent(PasswordResetIntent.Code(it)) },
                     label = { Text(stringResource(R.string.otp_code)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -120,7 +102,7 @@ private fun OtpContent(
                 )
                 OutlinedTextField(
                     value = state.newPassword,
-                    onValueChange = onPassword,
+                    onValueChange = { onIntent(PasswordResetIntent.NewPassword(it)) },
                     label = { Text(stringResource(R.string.otp_new_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -128,11 +110,11 @@ private fun OtpContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
-                Button(shape = TayanchControl.Shape, onClick = onConfirm, enabled = canConfirm, modifier = Modifier.fillMaxWidth()) {
+                Button(shape = TayanchControl.Shape, onClick = { onIntent(PasswordResetIntent.Confirm) }, enabled = state.canConfirm, modifier = Modifier.fillMaxWidth()) {
                     if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text(stringResource(R.string.otp_reset))
                 }
-                TextButton(onClick = onSend, enabled = canSend, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { onIntent(PasswordResetIntent.SendCode) }, enabled = state.canSend, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         if (state.resendIn > 0) stringResource(R.string.otp_resend_in, state.resendIn)
                         else stringResource(R.string.otp_resend),
@@ -150,9 +132,8 @@ private fun OtpContent(
 private fun OtpScreenPreview() {
     TayanchTheme {
         OtpContent(
-            state = PasswordResetUiState(phone = "+998901234567", codeSent = true, resendIn = 42),
-            canSend = false, canConfirm = false,
-            onPhone = {}, onCode = {}, onPassword = {}, onSend = {}, onConfirm = {}, onBack = {}, onDone = {},
+            state = PasswordResetState(phone = "+998901234567", codeSent = true, resendIn = 42),
+            onIntent = {}, onBack = {}, onDone = {},
         )
     }
 }

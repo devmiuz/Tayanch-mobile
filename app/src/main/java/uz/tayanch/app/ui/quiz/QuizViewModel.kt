@@ -1,22 +1,21 @@
 package uz.tayanch.app.ui.quiz
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.dto.QuestionType
 import uz.tayanch.app.data.dto.QuizGradeResponse
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.dto.QuizSubmitRequest
-import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.InputSanitizer
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.mvi.MviViewModel
+import uz.tayanch.app.ui.mvi.countdown
 
 /** The per-question UI phase. */
 sealed interface QuizPhase {
@@ -28,43 +27,87 @@ sealed interface QuizPhase {
     ) : QuizPhase
 }
 
+/** The "report a problem" sheet. */
+enum class ReportStep { CHOOSING, UPLOADING, SENT }
+
+data class QuizState(
+    val load: UiState<Unit> = UiState.Loading,
+    val title: String = "",
+    /** The open question. The server reveals it — and starts its clock — one at a time. */
+    val question: QuizQuestionDto? = null,
+    val index: Int = 0,
+    val total: Int = 0,
+    val remaining: Int = 0,
+    val phase: QuizPhase = QuizPhase.Answering,
+    val selectedOptions: Set<String> = emptySet(),
+    val inputAnswer: String = "",
+    val grading: Boolean = false,
+    val correctCount: Int = 0,
+    val totalXpEarned: Int = 0,
+    val pendingSyncCount: Int = 0,
+    val isComplete: Boolean = false,
+    /** Null while the sheet is closed. */
+    val report: ReportStep? = null,
+) {
+    val isLast: Boolean get() = index >= total - 1
+    val canSubmit: Boolean
+        get() = when (question?.type) {
+            null -> false
+            QuestionType.INPUT -> inputAnswer.isNotBlank()
+            else -> selectedOptions.isNotEmpty()
+        }
+}
+
+sealed interface QuizIntent {
+    /** Opens the quiz; after a failed load it tries the same question again. */
+    data class Load(val contentId: String) : QuizIntent
+    data class ToggleOption(val id: String) : QuizIntent
+    data class Input(val value: String) : QuizIntent
+    data object Submit : QuizIntent
+    data object Next : QuizIntent
+    data object Backgrounded : QuizIntent
+    data object OpenReport : QuizIntent
+    data object SendReport : QuizIntent
+    data object CloseReport : QuizIntent
+}
+
 class QuizViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
     private val completion: CompletionStore,
-) : ViewModel() {
-
-    var loadState by mutableStateOf<UiState<Unit>>(UiState.Loading)
-        private set
+) : MviViewModel<QuizState, QuizIntent, Nothing>(QuizState()) {
 
     private var contentId: String? = null
     private var questionIds: List<String> = emptyList()
+    private var timer: Job? = null
+    private var reporting: Job? = null
 
-    /** The open question. The server reveals it — and starts its clock — one at a time. */
-    var current by mutableStateOf<QuizQuestionDto?>(null); private set
+    override fun onIntent(intent: QuizIntent) {
+        when (intent) {
+            is QuizIntent.Load -> load(intent.contentId)
+            is QuizIntent.ToggleOption -> reduce { toggled(intent.id) }
+            is QuizIntent.Input -> reduce {
+                if (phase is QuizPhase.Answering) copy(inputAnswer = intent.value.take(80)) else this
+            }
+            QuizIntent.Submit -> if (current.canSubmit) submit()
+            QuizIntent.Next -> next()
+            QuizIntent.Backgrounded -> voidQuestion()
+            QuizIntent.OpenReport -> reduce { copy(report = ReportStep.CHOOSING) }
+            QuizIntent.SendReport -> sendReport()
+            QuizIntent.CloseReport -> {
+                reporting?.cancel()
+                reduce { copy(report = null) }
+            }
+        }
+    }
 
-    var quizTitle by mutableStateOf(""); private set
-    var index by mutableIntStateOf(0); private set
-    var phase by mutableStateOf<QuizPhase>(QuizPhase.Answering); private set
-    var selectedOptions by mutableStateOf<Set<String>>(emptySet()); private set
-    var inputAnswer by mutableStateOf(""); private set
-    var grading by mutableStateOf(false); private set
-
-    var correctCount by mutableIntStateOf(0); private set
-    var totalXpEarned by mutableIntStateOf(0); private set
-    var isComplete by mutableStateOf(false); private set
-    var pendingSyncCount by mutableIntStateOf(0); private set
-
-    val total: Int get() = questionIds.size
-    val isLast: Boolean get() = index >= questionIds.lastIndex
-
-    fun load(contentId: String) {
+    private fun load(contentId: String) {
         if (questionIds.isNotEmpty()) {
-            if (loadState is UiState.Error) openQuestion()   // retry the one that failed to load
+            if (current.load is UiState.Error) openQuestion()   // retry the one that failed to load
             return
         }
         this.contentId = contentId
-        loadState = UiState.Loading
+        reduce { copy(load = UiState.Loading) }
         viewModelScope.launch {
             // The global quiz is assembled from the user's interests (Pillar:
             // interest-driven content); topic quizzes load by their content id.
@@ -73,84 +116,89 @@ class QuizViewModel(
             }.fold(
                 onSuccess = { detail ->
                     questionIds = detail.question_ids
-                    quizTitle = detail.title
-                    if (questionIds.isEmpty()) loadState = UiState.Error(res.string(R.string.quiz_no_questions))
+                    reduce { copy(title = detail.title, total = questionIds.size) }
+                    if (questionIds.isEmpty()) reduce { copy(load = UiState.Error(res.string(R.string.quiz_no_questions))) }
                     else openQuestion()
                 },
-                onFailure = { loadState = UiState.Error(res.error(it, R.string.error_load_quiz)) },
+                onFailure = ::showLoadError,
             )
         }
     }
+
+    private fun showLoadError(e: Throwable) =
+        reduce { copy(load = UiState.Error(res.error(e, R.string.error_load_quiz))) }
 
     private fun openQuestion() {
-        loadState = UiState.Loading
-        current = null
+        timer?.cancel()
+        reduce { copy(load = UiState.Loading, question = null) }
         viewModelScope.launch {
-            runCatching { repo.startQuestion(questionIds[index]) }.fold(
+            runCatching { repo.startQuestion(questionIds[current.index]) }.fold(
                 onSuccess = { q ->
-                    selectedOptions = emptySet()
-                    inputAnswer = ""
-                    current = q
-                    phase = QuizPhase.Answering
-                    loadState = UiState.Success(Unit)
+                    reduce {
+                        copy(
+                            load = UiState.Success(Unit),
+                            question = q,
+                            phase = QuizPhase.Answering,
+                            remaining = q.duration_sec,
+                            selectedOptions = emptySet(),
+                            inputAnswer = "",
+                        )
+                    }
+                    timer = viewModelScope.launch {
+                        countdown(q.duration_sec) { left -> reduce { copy(remaining = left) } }
+                        submit()   // time is up: whatever is chosen goes
+                    }
                 },
-                onFailure = { loadState = UiState.Error(res.error(it, R.string.error_load_quiz)) },
+                onFailure = ::showLoadError,
             )
         }
     }
 
-    fun toggleOption(optionId: String) {
-        val q = current ?: return
-        if (phase !is QuizPhase.Answering) return
-        selectedOptions = when (q.type) {
-            QuestionType.MULTI ->
-                if (optionId in selectedOptions) selectedOptions - optionId else selectedOptions + optionId
-            else -> setOf(optionId)
-        }
+    private fun QuizState.toggled(id: String): QuizState = when {
+        phase !is QuizPhase.Answering || question == null -> this
+        question.type != QuestionType.MULTI -> copy(selectedOptions = setOf(id))
+        id in selectedOptions -> copy(selectedOptions = selectedOptions - id)
+        else -> copy(selectedOptions = selectedOptions + id)
     }
-
-    fun setInput(value: String) {
-        if (phase is QuizPhase.Answering) inputAnswer = value.take(80)
-    }
-
-    val canSubmit: Boolean
-        get() {
-            val q = current ?: return false
-            return when (q.type) {
-                QuestionType.INPUT -> inputAnswer.isNotBlank()
-                else -> selectedOptions.isNotEmpty()
-            }
-        }
 
     /** Submit just the choice. The server grades it and measures the time itself. */
-    fun submit(auto: Boolean = false) {
-        val q = current ?: return
-        if (phase !is QuizPhase.Answering || grading) return
-        if (!auto && !canSubmit) return
-        grading = true
+    private fun submit() {
+        val s = current
+        val q = s.question ?: return
+        if (s.phase !is QuizPhase.Answering || s.grading) return
+        reduce { copy(grading = true) }
         val submission = QuizSubmitRequest(
             question_id = q.id,
-            selected_option_ids = selectedOptions.toList(),
-            input_answer = InputSanitizer.clean(inputAnswer).ifBlank { null },
+            selected_option_ids = s.selectedOptions.toList(),
+            input_answer = InputSanitizer.clean(s.inputAnswer).ifBlank { null },
         )
         viewModelScope.launch {
-            runCatching { repo.gradeQuestion(submission) }.fold(
+            val result = runCatching { repo.gradeQuestion(submission) }
+            timer?.cancel()
+            result.fold(
                 onSuccess = { grade ->
-                    if (grade.is_correct) {
-                        correctCount++
-                        totalXpEarned += grade.xp_earned
+                    reduce {
+                        copy(
+                            grading = false,
+                            phase = QuizPhase.Reviewing(grade, savedOffline = false),
+                            correctCount = correctCount + if (grade.is_correct) 1 else 0,
+                            totalXpEarned = totalXpEarned + if (grade.is_correct) grade.xp_earned else 0,
+                        )
                     }
-                    phase = QuizPhase.Reviewing(grade, savedOffline = false)
                 },
                 onFailure = {
                     // Pillar 5 — offline resilience: cache and let WorkManager retry
                     // later. The user keeps their place and never loses progress.
                     OfflineAnswerQueue.enqueue(submission)
-                    pendingSyncCount = OfflineAnswerQueue.size
-                    phase = QuizPhase.Reviewing(grade = null, savedOffline = true)
+                    reduce {
+                        copy(
+                            grading = false,
+                            phase = QuizPhase.Reviewing(grade = null, savedOffline = true),
+                            pendingSyncCount = OfflineAnswerQueue.size,
+                        )
+                    }
                 },
             )
-            grading = false
         }
     }
 
@@ -159,21 +207,32 @@ class QuizViewModel(
      * screen mid-question (to look up the answer) voids the current question: it
      * moves straight to review with no grade and earns zero XP.
      */
-    fun onBackgrounded() {
-        if (current != null && phase is QuizPhase.Answering && !grading) {
-            phase = QuizPhase.Reviewing(grade = null, savedOffline = false, voided = true)
-        }
+    private fun voidQuestion() {
+        val s = current
+        if (s.question == null || s.phase !is QuizPhase.Answering || s.grading) return
+        timer?.cancel()
+        reduce { copy(phase = QuizPhase.Reviewing(grade = null, savedOffline = false, voided = true)) }
     }
 
-    fun next() {
-        if (isLast) {
-            isComplete = true
+    private fun next() {
+        if (current.isLast) {
+            reduce { copy(isComplete = true) }
             // Mark the quiz node completed (green check on Home); the global quiz
             // id ("quiz-global") matches no roadmap node, so that's a harmless no-op.
             contentId?.let(completion::markCompleted)
         } else {
-            index++
+            reduce { copy(index = index + 1) }
             openQuestion()
+        }
+    }
+
+    /** Simulated upload; a real one would re-encode the attached image (Pillar 6). */
+    private fun sendReport() {
+        if (current.report != ReportStep.CHOOSING) return
+        reduce { copy(report = ReportStep.UPLOADING) }
+        reporting = viewModelScope.launch {
+            delay(1300)
+            reduce { copy(report = ReportStep.SENT) }
         }
     }
 }

@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.onboarding
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,9 +35,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
-import uz.tayanch.app.data.dto.MajorDto
 import uz.tayanch.app.ui.components.SecurityNote
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
@@ -47,35 +47,19 @@ fun OnboardingScreen(
     onDone: () -> Unit,
     vm: OnboardingViewModel = koinViewModel(),
 ) {
-    OnboardingContent(
-        state = vm.state,
-        filteredMajors = vm.filteredMajors,
-        showAddMajor = vm.showAddMajor,
-        canSubmit = vm.canSubmit,
-        onMajorQuery = vm::onMajorQuery,
-        onSelectMajor = vm::selectMajor,
-        onAddCustomMajor = vm::addCustomMajor,
-        onToggleInterest = vm::toggleInterest,
-        onLoadMore = vm::loadMoreInterests,
-        onSalary = vm::onSalary,
-        onSubmit = { vm.submit(onDone) },
-    )
+    vm.CollectEffects { effect ->
+        when (effect) {
+            OnboardingEffect.Done -> onDone()
+        }
+    }
+    OnboardingContent(state = vm.collectState(), onIntent = vm::onIntent)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OnboardingContent(
-    state: OnboardingUiState,
-    filteredMajors: List<MajorDto>,
-    showAddMajor: Boolean,
-    canSubmit: Boolean,
-    onMajorQuery: (String) -> Unit,
-    onSelectMajor: (String) -> Unit,
-    onAddCustomMajor: () -> Unit,
-    onToggleInterest: (String) -> Unit,
-    onLoadMore: () -> Unit,
-    onSalary: (String) -> Unit,
-    onSubmit: () -> Unit,
+    state: OnboardingState,
+    onIntent: (OnboardingIntent) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -98,7 +82,7 @@ private fun OnboardingContent(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = state.majorQuery,
-            onValueChange = onMajorQuery,
+            onValueChange = { onIntent(OnboardingIntent.MajorQuery(it)) },
             label = { Text(stringResource(R.string.ob_major_search)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -109,19 +93,19 @@ private fun OnboardingContent(
             CircularProgressIndicator(Modifier.height(24.dp))
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredMajors.forEach { major ->
+                state.filteredMajors.forEach { major ->
                     FilterChip(
                         selected = state.selectedMajor == major.name,
-                        onClick = { onSelectMajor(major.name) },
+                        onClick = { onIntent(OnboardingIntent.SelectMajor(major.name)) },
                         label = { Text(major.name) },
                         leadingIcon = if (state.selectedMajor == major.name) {
                             { Icon(Icons.Filled.Check, contentDescription = null) }
                         } else null,
                     )
                 }
-                if (showAddMajor) {
+                if (state.showAddMajor) {
                     AssistChip(
-                        onClick = { onAddCustomMajor() },
+                        onClick = { onIntent(OnboardingIntent.AddCustomMajor) },
                         label = { Text(stringResource(R.string.ob_add_major, state.majorQuery.trim())) },
                         leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     )
@@ -144,7 +128,7 @@ private fun OnboardingContent(
                 state.interests.forEach { interest ->
                     FilterChip(
                         selected = interest.id in state.selectedInterestIds,
-                        onClick = { onToggleInterest(interest.id) },
+                        onClick = { onIntent(OnboardingIntent.ToggleInterest(interest.id)) },
                         label = { Text(interest.name) },
                     )
                 }
@@ -152,7 +136,7 @@ private fun OnboardingContent(
             if (state.interestsLoading) {
                 CircularProgressIndicator(Modifier.padding(top = 8.dp).height(24.dp))
             } else if (state.interestsHasMore) {
-                TextButton(onClick = onLoadMore) { Text(stringResource(R.string.ob_load_more)) }
+                TextButton(onClick = { onIntent(OnboardingIntent.LoadMoreInterests) }) { Text(stringResource(R.string.ob_load_more)) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -160,7 +144,7 @@ private fun OnboardingContent(
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = state.salary,
-                onValueChange = onSalary,
+                onValueChange = { onIntent(OnboardingIntent.Salary(it)) },
                 label = { Text(stringResource(R.string.ob_salary_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -176,8 +160,8 @@ private fun OnboardingContent(
 
         Spacer(Modifier.height(24.dp))
         Button(shape = TayanchControl.Shape, 
-            onClick = onSubmit,
-            enabled = canSubmit && !state.submitting,
+            onClick = { onIntent(OnboardingIntent.Submit) },
+            enabled = state.canSubmit && !state.submitting,
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
             if (state.submitting) {
@@ -197,18 +181,6 @@ private fun OnboardingContent(
 @Composable
 private fun OnboardingScreenPreview() {
     TayanchTheme {
-        OnboardingContent(
-            state = PreviewSamples.onboardingState,
-            filteredMajors = PreviewSamples.onboardingMajors,
-            showAddMajor = false,
-            canSubmit = true,
-            onMajorQuery = {},
-            onSelectMajor = {},
-            onAddCustomMajor = {},
-            onToggleInterest = {},
-            onLoadMore = {},
-            onSalary = {},
-            onSubmit = {},
-        )
+        OnboardingContent(state = PreviewSamples.onboardingState, onIntent = {})
     }
 }

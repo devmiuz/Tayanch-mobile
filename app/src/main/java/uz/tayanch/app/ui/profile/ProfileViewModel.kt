@@ -1,9 +1,5 @@
 package uz.tayanch.app.ui.profile
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
@@ -13,33 +9,60 @@ import uz.tayanch.app.data.dto.UserProfileDto
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.mvi.MviViewModel
 
 data class ProfileData(
     val profile: UserProfileDto,
     val leaderboard: LeaderboardResponse,
 )
 
+data class ProfileState(
+    val data: UiState<ProfileData> = UiState.Loading,
+    val scope: String = "major",
+    val confirmLogout: Boolean = false,
+)
+
+sealed interface ProfileIntent {
+    data object Retry : ProfileIntent
+    data class SelectScope(val scope: String) : ProfileIntent
+    data object AskLogout : ProfileIntent
+    data object CancelLogout : ProfileIntent
+    data object Logout : ProfileIntent
+}
+
+sealed interface ProfileEffect {
+    data object LoggedOut : ProfileEffect
+}
+
 class ProfileViewModel(
     private val repo: TayanchRepository,
     private val store: SecureSessionStore,
     private val res: ResourceProvider,
-) : ViewModel() {
-
-    var state by mutableStateOf<UiState<ProfileData>>(UiState.Loading)
-        private set
-
-    var scope by mutableStateOf("major")
-        private set
+) : MviViewModel<ProfileState, ProfileIntent, ProfileEffect>(ProfileState()) {
 
     init { load() }
 
-    fun load() {
-        state = UiState.Loading
+    override fun onIntent(intent: ProfileIntent) {
+        when (intent) {
+            ProfileIntent.Retry -> load()
+            is ProfileIntent.SelectScope -> selectScope(intent.scope)
+            ProfileIntent.AskLogout -> reduce { copy(confirmLogout = true) }
+            ProfileIntent.CancelLogout -> reduce { copy(confirmLogout = false) }
+            ProfileIntent.Logout -> {
+                store.clear()
+                reduce { copy(confirmLogout = false) }
+                emit(ProfileEffect.LoggedOut)
+            }
+        }
+    }
+
+    private fun load() {
+        reduce { copy(data = UiState.Loading) }
         viewModelScope.launch {
             runCatching {
                 // /users/me — identity comes from the JWT, never a URL id (Pillar 10, IDOR).
                 val profile = repo.getProfile()
-                val board = repo.getLeaderboard(scope)
+                val board = repo.getLeaderboard(current.scope)
                 // Overlay the real values the user entered at sign-up (encrypted prefs)
                 // onto the server profile, so the screen shows THEM, not demo data.
                 val name = store.fullName()
@@ -51,25 +74,22 @@ class ProfileViewModel(
                 )
                 ProfileData(merged, board)
             }.fold(
-                onSuccess = { state = UiState.Success(it) },
-                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_profile)) },
+                onSuccess = { loaded -> reduce { copy(data = UiState.Success(loaded)) } },
+                onFailure = { e -> reduce { copy(data = UiState.Error(res.error(e, R.string.error_load_profile))) } },
             )
         }
     }
 
-    fun selectScope(newScope: String) {
-        if (newScope == scope) return
-        scope = newScope
-        val current = state
-        if (current !is UiState.Success) return
+    private fun selectScope(scope: String) {
+        if (scope == current.scope) return
+        reduce { copy(scope = scope) }
         viewModelScope.launch {
-            runCatching { repo.getLeaderboard(newScope) }
-                .onSuccess { state = UiState.Success(current.data.copy(leaderboard = it)) }
+            runCatching { repo.getLeaderboard(scope) }.onSuccess { board ->
+                reduce {
+                    if (data is UiState.Success && this.scope == scope) copy(data = UiState.Success(data.data.copy(leaderboard = board)))
+                    else this
+                }
+            }
         }
-    }
-
-    fun logout(onDone: () -> Unit) {
-        store.clear()
-        onDone()
     }
 }

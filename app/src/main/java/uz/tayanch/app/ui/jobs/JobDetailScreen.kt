@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.jobs
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,8 +41,11 @@ import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
@@ -54,32 +55,41 @@ fun JobDetailScreen(
     onOpenResume: () -> Unit,
     vm: JobDetailViewModel = koinViewModel(),
 ) {
-    LaunchedEffect(vacancyId) { vm.load(vacancyId) }
-    StateContent(vm.state, onRetry = { vm.load(vacancyId) }) { vacancy ->
+    val state = vm.collectState()
+    val load = { vm.onIntent(JobDetailIntent.Load(vacancyId)) }
+    LaunchedEffect(vacancyId) { load() }
+    vm.CollectEffects { effect ->
+        when (effect) {
+            JobDetailEffect.OpenResume -> onOpenResume()
+        }
+    }
+    StateContent(state.vacancy, onRetry = load) { vacancy ->
         JobDetailContent(
             vacancy = vacancy,
-            applied = vm.applied,
-            applying = vm.applying,
-            onApply = { vm.apply(vacancyId) },
+            applying = state.applying,
+            onApply = { vm.onIntent(JobDetailIntent.Apply) },
             onBack = onBack,
         )
     }
 
-    if (vm.needsResume) {
+    val dismiss = { vm.onIntent(JobDetailIntent.DismissDialog) }
+    if (state.needsResume) {
         AlertDialog(
-            onDismissRequest = vm::dismissDialog,
+            onDismissRequest = dismiss,
             text = { Text(stringResource(R.string.vacancy_needs_resume)) },
             confirmButton = {
-                TextButton(onClick = { vm.dismissDialog(); onOpenResume() }) { Text(stringResource(R.string.vacancy_add_resume)) }
+                TextButton(onClick = { vm.onIntent(JobDetailIntent.AddResume) }) {
+                    Text(stringResource(R.string.vacancy_add_resume))
+                }
             },
-            dismissButton = { TextButton(onClick = vm::dismissDialog) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    vm.message?.let { text ->
+    state.message?.let { text ->
         AlertDialog(
-            onDismissRequest = vm::dismissDialog,
+            onDismissRequest = dismiss,
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = vm::dismissDialog) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
         )
     }
 }
@@ -88,7 +98,6 @@ fun JobDetailScreen(
 @Composable
 private fun JobDetailContent(
     vacancy: VacancyDto,
-    applied: Boolean,
     applying: Boolean,
     onApply: () -> Unit,
     onBack: () -> Unit,
@@ -107,12 +116,12 @@ private fun JobDetailContent(
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
                     Button(shape = TayanchControl.Shape, 
                         onClick = onApply,
-                        enabled = !applied && !applying,
+                        enabled = !vacancy.is_applied && !applying,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         when {
                             applying -> CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
-                            applied -> { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)); Text(
+                            vacancy.is_applied -> { Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp)); Text(
                                 "  " + stringResource(
                                     when (vacancy.application_status) {
                                         "ACCEPTED" -> R.string.vacancy_accepted
@@ -174,7 +183,6 @@ private fun JobDetailScreenPreview() {
     TayanchTheme {
         JobDetailContent(
             vacancy = PreviewSamples.vacancy,
-            applied = false,
             applying = false,
             onApply = {},
             onBack = {},

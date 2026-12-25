@@ -1,10 +1,9 @@
 package uz.tayanch.app.ui.quiz
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,13 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,21 +47,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.QuestionType
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.security.InputSanitizer
-import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.CodeBlock
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.security.SecureScreenEffect
 import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
@@ -79,110 +71,45 @@ fun QuizScreen(
 ) {
     // Pillar 2 + 20: block screenshots and overlay/auto-clicker attacks here.
     SecureScreenEffect()
-    LaunchedEffect(contentId) { vm.load(contentId) }
-
-    StateContent(vm.loadState, onRetry = { vm.load(contentId) }) {
-        if (vm.isComplete) QuizComplete(vm, onFinish) else QuizActive(vm, onFinish)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuizActive(vm: QuizViewModel, onFinish: () -> Unit) {
-    val q = vm.current ?: return
-    val reviewing = vm.phase as? QuizPhase.Reviewing
-
-    var remaining by remember(q.id) { mutableIntStateOf(q.duration_sec) }
-    // Pillar 4: countdown derived from elapsedRealtime, not the wall clock.
-    LaunchedEffect(q.id, vm.phase) {
-        if (vm.phase is QuizPhase.Answering) {
-            val start = SecureClock.nowMonotonic()
-            while (vm.phase is QuizPhase.Answering) {
-                val elapsedSec = ((SecureClock.nowMonotonic() - start) / 1000).toInt()
-                remaining = (q.duration_sec - elapsedSec).coerceAtLeast(0)
-                if (remaining <= 0) { vm.submit(auto = true); break }
-                delay(250)
-            }
-        }
-    }
+    val state = vm.collectState()
+    val load = { vm.onIntent(QuizIntent.Load(contentId)) }
+    LaunchedEffect(contentId) { load() }
 
     // Pillar 9 — leaving the app mid-question voids it (anti-cheat).
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) vm.onBackgrounded()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onIntent(QuizIntent.Backgrounded) }
+
+    StateContent(state.load, onRetry = load) {
+        if (state.isComplete) QuizComplete(state, onFinish)
+        else QuizQuestionContent(state, vm::onIntent, onBack = onFinish)
     }
-
-    var showReport by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
-
-    QuizQuestionContent(
-        question = q,
-        index = vm.index,
-        total = vm.total,
-        title = vm.quizTitle,
-        remaining = remaining,
-        reviewing = reviewing,
-        selectedOptions = vm.selectedOptions,
-        inputAnswer = vm.inputAnswer,
-        canSubmit = vm.canSubmit,
-        grading = vm.grading,
-        isLast = vm.isLast,
-        onToggleOption = vm::toggleOption,
-        onSetInput = vm::setInput,
-        onSubmit = { vm.submit() },
-        onNext = vm::next,
-        onBack = onFinish,
-        onReport = { showReport = true },
-    )
-
-    if (showReport) {
-        ModalBottomSheet(onDismissRequest = { showReport = false }, sheetState = sheetState) {
-            ReportSheet(onClose = { showReport = false })
-        }
-    }
+    state.report?.let { ReportSheet(it, vm::onIntent) }
 }
 
 @Composable
 private fun QuizQuestionContent(
-    question: QuizQuestionDto,
-    index: Int,
-    total: Int,
-    title: String,
-    remaining: Int,
-    reviewing: QuizPhase.Reviewing?,
-    selectedOptions: Set<String>,
-    inputAnswer: String,
-    canSubmit: Boolean,
-    grading: Boolean,
-    isLast: Boolean,
-    onToggleOption: (String) -> Unit,
-    onSetInput: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onNext: () -> Unit,
+    state: QuizState,
+    onIntent: (QuizIntent) -> Unit,
     onBack: () -> Unit,
-    onReport: () -> Unit,
 ) {
+    val question = state.question ?: return
+    val reviewing = state.phase as? QuizPhase.Reviewing
     Column(Modifier.fillMaxSize()) {
         Surface(shadowElevation = 2.dp) {
             Column(Modifier.statusBarsPadding().padding(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
-                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${index + 1}/$total", style = MaterialTheme.typography.labelLarge)
+                    Text(state.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${state.index + 1}/${state.total}", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.size(10.dp))
                     Text(
-                        if (reviewing != null) "—" else "⏱ ${remaining}s",
+                        if (reviewing != null) "—" else "⏱ ${state.remaining}s",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (remaining <= 5 && reviewing == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        color = if (state.remaining <= 5 && reviewing == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 LinearProgressIndicator(
-                    progress = { (index + 1f) / total },
+                    progress = { (state.index + 1f) / state.total },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 )
             }
@@ -201,8 +128,8 @@ private fun QuizQuestionContent(
             Spacer(Modifier.height(16.dp))
 
             when (question.type) {
-                QuestionType.INPUT -> InputAnswer(inputAnswer, reviewing != null, onSetInput)
-                else -> OptionList(question, selectedOptions, reviewing, onToggleOption)
+                QuestionType.INPUT -> InputAnswer(state.inputAnswer, reviewing != null) { onIntent(QuizIntent.Input(it)) }
+                else -> OptionList(question, state.selectedOptions, reviewing) { onIntent(QuizIntent.ToggleOption(it)) }
             }
 
             if (reviewing != null) {
@@ -215,21 +142,21 @@ private fun QuizQuestionContent(
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp)) {
                 if (reviewing == null) {
                     Button(shape = TayanchControl.Shape, 
-                        onClick = onSubmit,
-                        enabled = canSubmit && !grading,
+                        onClick = { onIntent(QuizIntent.Submit) },
+                        enabled = state.canSubmit && !state.grading,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (grading) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
+                        if (state.grading) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
                         else Text(stringResource(R.string.btn_submit_answer))
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextButton(onClick = onReport) {
+                        TextButton(onClick = { onIntent(QuizIntent.OpenReport) }) {
                             Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(" " + stringResource(R.string.btn_report))
                         }
-                        Button(shape = TayanchControl.Shape, onClick = onNext, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(if (isLast) R.string.btn_finish else R.string.btn_next))
+                        Button(shape = TayanchControl.Shape, onClick = { onIntent(QuizIntent.Next) }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(if (state.isLast) R.string.btn_finish else R.string.btn_next))
                         }
                     }
                 }
@@ -315,26 +242,22 @@ private fun ReviewBanner(reviewing: QuizPhase.Reviewing) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReportSheet(onClose: () -> Unit) {
-    var status by remember { mutableStateOf<String?>(null) }
-    var uploading by remember { mutableStateOf(false) }
-    val sentMsg = stringResource(R.string.report_sent)
+private fun ReportSheet(step: ReportStep, onIntent: (QuizIntent) -> Unit) {
+    val close = { onIntent(QuizIntent.CloseReport) }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState()) {
+        ReportForm(step, onSend = { onIntent(QuizIntent.SendReport) }, onClose = close)
+    }
+}
+
+@Composable
+private fun ReportForm(step: ReportStep, onSend: () -> Unit, onClose: () -> Unit) {
     val flags = listOf(
         stringResource(R.string.report_flag_wrong_key),
         stringResource(R.string.report_flag_poorly_worded),
         stringResource(R.string.report_flag_typo),
     )
-
-    // Simulated background "screenshot" upload + content sanitization (Pillar 6 /
-    // malicious-image defense): magic-number check + re-encode on the server.
-    LaunchedEffect(uploading) {
-        if (uploading) {
-            delay(1300)
-            status = sentMsg
-            uploading = false
-        }
-    }
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp)) {
         Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleMedium)
@@ -345,19 +268,20 @@ private fun ReportSheet(onClose: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             flags.forEach { flag ->
-                AssistChip(onClick = { if (!uploading && status == null) uploading = true }, label = { Text(flag) })
+                AssistChip(onClick = onSend, label = { Text(flag) })
             }
         }
         Spacer(Modifier.height(16.dp))
-        when {
-            uploading -> Row(verticalAlignment = Alignment.CenterVertically) {
+        when (step) {
+            ReportStep.CHOOSING -> Unit
+            ReportStep.UPLOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp))
                 Spacer(Modifier.size(10.dp))
                 Text(stringResource(R.string.report_uploading))
             }
-            status != null -> Text(status!!, color = SuccessGreen)
+            ReportStep.SENT -> Text(stringResource(R.string.report_sent), color = SuccessGreen)
         }
         Spacer(Modifier.height(16.dp))
         Button(shape = TayanchControl.Shape, onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.close)) }
@@ -366,7 +290,7 @@ private fun ReportSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun QuizComplete(vm: QuizViewModel, onFinish: () -> Unit) {
+private fun QuizComplete(state: QuizState, onFinish: () -> Unit) {
     Column(
         Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -376,11 +300,11 @@ private fun QuizComplete(vm: QuizViewModel, onFinish: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.quiz_complete), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.quiz_score, vm.correctCount, vm.total), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.xp_plus, vm.totalXpEarned), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        if (vm.pendingSyncCount > 0) {
+        Text(stringResource(R.string.quiz_score, state.correctCount, state.total), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.xp_plus, state.totalXpEarned), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (state.pendingSyncCount > 0) {
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.quiz_pending_sync, vm.pendingSyncCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+            Text(stringResource(R.string.quiz_pending_sync, state.pendingSyncCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
         }
         Spacer(Modifier.height(24.dp))
         Button(shape = TayanchControl.Shape, onClick = onFinish, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.btn_done)) }
@@ -392,23 +316,12 @@ private fun QuizComplete(vm: QuizViewModel, onFinish: () -> Unit) {
 private fun QuizScreenPreview() {
     TayanchTheme {
         QuizQuestionContent(
-            question = PreviewSamples.quizQuestion,
-            index = 0,
-            total = 4,
-            title = "Autentifikatsiya testi",
-            remaining = 18,
-            reviewing = null,
-            selectedOptions = setOf("C"),
-            inputAnswer = "",
-            canSubmit = true,
-            grading = false,
-            isLast = false,
-            onToggleOption = {},
-            onSetInput = {},
-            onSubmit = {},
-            onNext = {},
+            state = QuizState(
+                question = PreviewSamples.quizQuestion, title = "Autentifikatsiya testi",
+                total = 4, remaining = 18, selectedOptions = setOf("C"),
+            ),
+            onIntent = {},
             onBack = {},
-            onReport = {},
         )
     }
 }

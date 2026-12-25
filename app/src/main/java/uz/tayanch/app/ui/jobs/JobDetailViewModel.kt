@@ -1,9 +1,5 @@
 package uz.tayanch.app.ui.jobs
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
@@ -11,52 +7,75 @@ import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.mvi.MviViewModel
+
+data class JobDetailState(
+    val vacancy: UiState<VacancyDto> = UiState.Loading,
+    val applying: Boolean = false,
+    /** Applying needs an uploaded resume; the screen offers to add one. */
+    val needsResume: Boolean = false,
+    val message: String? = null,
+)
+
+sealed interface JobDetailIntent {
+    data class Load(val vacancyId: String) : JobDetailIntent
+    data object Apply : JobDetailIntent
+    data object AddResume : JobDetailIntent
+    data object DismissDialog : JobDetailIntent
+}
+
+sealed interface JobDetailEffect {
+    data object OpenResume : JobDetailEffect
+}
 
 class JobDetailViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
-) : ViewModel() {
+) : MviViewModel<JobDetailState, JobDetailIntent, JobDetailEffect>(JobDetailState()) {
 
-    var state by mutableStateOf<UiState<VacancyDto>>(UiState.Loading); private set
-    var applied by mutableStateOf(false); private set
-    var applying by mutableStateOf(false); private set
+    override fun onIntent(intent: JobDetailIntent) {
+        when (intent) {
+            is JobDetailIntent.Load -> load(intent.vacancyId)
+            JobDetailIntent.Apply -> apply()
+            JobDetailIntent.AddResume -> {
+                closeDialog()
+                emit(JobDetailEffect.OpenResume)
+            }
+            JobDetailIntent.DismissDialog -> closeDialog()
+        }
+    }
 
-    /** Applying needs an uploaded resume; the screen offers to add one. */
-    var needsResume by mutableStateOf(false); private set
-    var message by mutableStateOf<String?>(null); private set
+    private fun closeDialog() = reduce { copy(needsResume = false, message = null) }
 
-    private var loadedId: String? = null
-
-    fun load(id: String) {
-        if (loadedId == id && state is UiState.Success) return
-        loadedId = id
-        state = UiState.Loading
+    private fun load(id: String) {
+        if ((current.vacancy as? UiState.Success)?.data?.id == id) return
+        reduce { copy(vacancy = UiState.Loading) }
         viewModelScope.launch {
             runCatching { repo.getVacancy(id) }.fold(
-                onSuccess = { state = UiState.Success(it); applied = it.is_applied },
-                onFailure = { state = UiState.Error(res.error(it, R.string.error_load_vacancy)) },
+                onSuccess = { v -> reduce { copy(vacancy = UiState.Success(v)) } },
+                onFailure = { e -> reduce { copy(vacancy = UiState.Error(res.error(e, R.string.error_load_vacancy))) } },
             )
         }
     }
 
-    fun apply(id: String) {
-        if (applied || applying) return
-        applying = true
+    private fun apply() {
+        val vacancy = (current.vacancy as? UiState.Success)?.data ?: return
+        if (vacancy.is_applied || current.applying) return
+        reduce { copy(applying = true) }
         viewModelScope.launch {
             runCatching {
-                if (repo.getResumeInfo() == null) {
-                    needsResume = true
-                } else {
-                    repo.applyVacancy(id)
-                    applied = true
-                }
-            }.onFailure { message = res.error(it, R.string.error_request_failed) }
-            applying = false
+                val hasResume = repo.getResumeInfo() != null
+                if (hasResume) repo.applyVacancy(vacancy.id)
+                hasResume
+            }.fold(
+                onSuccess = { sent ->
+                    reduce {
+                        if (sent) copy(applying = false, vacancy = UiState.Success(vacancy.copy(is_applied = true)))
+                        else copy(applying = false, needsResume = true)
+                    }
+                },
+                onFailure = { e -> reduce { copy(applying = false, message = res.error(e, R.string.error_request_failed)) } },
+            )
         }
-    }
-
-    fun dismissDialog() {
-        needsResume = false
-        message = null
     }
 }

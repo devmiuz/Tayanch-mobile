@@ -40,6 +40,7 @@ import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.theme.TayanchTheme
 
@@ -49,36 +50,27 @@ fun JobsScreen(
     onOpenVacancy: (String) -> Unit,
     vm: JobsViewModel = koinViewModel(),
 ) {
-    StateContent(vm.state, Modifier.padding(contentPadding).fillMaxSize(), onRetry = vm::load) { data ->
-        JobsContent(
-            data = data,
-            query = vm.query,
-            category = vm.category,
-            searching = vm.searching,
-            onQuery = vm::onQuery,
-            onCategory = vm::selectCategory,
-            onOpenVacancy = onOpenVacancy,
-            contentPadding = contentPadding,
-        )
+    val state = vm.collectState()
+    StateContent(
+        state.vacancies, Modifier.padding(contentPadding).fillMaxSize(), onRetry = { vm.onIntent(JobsIntent.Retry) },
+    ) { data ->
+        JobsContent(state, data, vm::onIntent, onOpenVacancy, contentPadding)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JobsContent(
+    state: JobsState,
     data: VacancyListResponse,
-    query: String,
-    category: String,
-    searching: Boolean,
-    onQuery: (String) -> Unit,
-    onCategory: (String) -> Unit,
+    onIntent: (JobsIntent) -> Unit,
     onOpenVacancy: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
     Column(Modifier.padding(contentPadding).fillMaxSize().padding(16.dp)) {
         OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
+            value = state.query,
+            onValueChange = { onIntent(JobsIntent.Search(it)) },
             label = { Text(stringResource(R.string.jobs_search)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
@@ -87,11 +79,11 @@ private fun JobsContent(
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(data.categories) { cat ->
-                FilterChip(selected = category == cat, onClick = { onCategory(cat) }, label = { Text(cat) })
+                FilterChip(selected = state.category == cat, onClick = { onIntent(JobsIntent.SelectCategory(cat)) }, label = { Text(cat) })
             }
         }
         Box(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.Center) {
-            if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.searching) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (data.vacancies.isEmpty()) {
             Text(stringResource(R.string.jobs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,12 +131,9 @@ private fun VacancyCard(v: VacancyDto, onOpen: (String) -> Unit) {
 private fun JobsScreenPreview() {
     TayanchTheme {
         JobsContent(
+            state = JobsState(),
             data = PreviewSamples.vacancyList,
-            query = "",
-            category = "Barchasi",
-            searching = false,
-            onQuery = {},
-            onCategory = {},
+            onIntent = {},
             onOpenVacancy = {},
             contentPadding = PaddingValues(0.dp),
         )

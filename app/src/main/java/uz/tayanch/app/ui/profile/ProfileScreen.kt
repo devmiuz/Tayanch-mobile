@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.profile
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,10 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,7 +47,10 @@ import uz.tayanch.app.data.dto.LeaderboardEntryDto
 import uz.tayanch.app.data.dto.UserProfileDto
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -64,29 +61,28 @@ fun ProfileScreen(
     onLogout: () -> Unit,
     vm: ProfileViewModel = koinViewModel(),
 ) {
-    StateContent(vm.state, Modifier.padding(contentPadding).fillMaxSize(), onRetry = vm::load) { data ->
-        ProfileContent(
-            data = data,
-            contentPadding = contentPadding,
-            scope = vm.scope,
-            onScope = vm::selectScope,
-            onOpenResume = onOpenResume,
-            onLogout = { vm.logout(onLogout) },
-        )
+    val state = vm.collectState()
+    vm.CollectEffects { effect ->
+        when (effect) {
+            ProfileEffect.LoggedOut -> onLogout()
+        }
+    }
+    StateContent(
+        state.data, Modifier.padding(contentPadding).fillMaxSize(), onRetry = { vm.onIntent(ProfileIntent.Retry) },
+    ) { data ->
+        ProfileContent(state, data, vm::onIntent, contentPadding, onOpenResume)
     }
 }
 
 @Composable
 private fun ProfileContent(
+    state: ProfileState,
     data: ProfileData,
+    onIntent: (ProfileIntent) -> Unit,
     contentPadding: PaddingValues,
-    scope: String,
-    onScope: (String) -> Unit,
     onOpenResume: () -> Unit,
-    onLogout: () -> Unit,
 ) {
     val profile = data.profile
-    var showLogoutDialog by remember { mutableStateOf(false) }
     Column(
         Modifier
             .padding(contentPadding)
@@ -106,7 +102,7 @@ private fun ProfileContent(
         VelocityCard(profile)
         FocusCard(profile)
         BadgesCard(profile.badges)
-        LeaderboardCard(scope = scope, onScope = onScope, entries = data.leaderboard.leaderboard)
+        LeaderboardCard(scope = state.scope, onScope = { onIntent(ProfileIntent.SelectScope(it)) }, entries = data.leaderboard.leaderboard)
 
         SecurityNote(stringResource(R.string.profile_security_note))
 
@@ -114,23 +110,23 @@ private fun ProfileContent(
             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("  " + stringResource(R.string.profile_edit_resume))
         }
-        OutlinedButton(shape = TayanchControl.Shape, onClick = { showLogoutDialog = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(shape = TayanchControl.Shape, onClick = { onIntent(ProfileIntent.AskLogout) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("  " + stringResource(R.string.btn_logout))
         }
         Spacer(Modifier.height(8.dp))
     }
 
-    if (showLogoutDialog) {
+    if (state.confirmLogout) {
         AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
+            onDismissRequest = { onIntent(ProfileIntent.CancelLogout) },
             confirmButton = {
-                TextButton(onClick = { showLogoutDialog = false; onLogout() }) {
+                TextButton(onClick = { onIntent(ProfileIntent.Logout) }) {
                     Text(stringResource(R.string.btn_logout))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) { Text(stringResource(R.string.btn_cancel)) }
+                TextButton(onClick = { onIntent(ProfileIntent.CancelLogout) }) { Text(stringResource(R.string.btn_cancel)) }
             },
             title = { Text(stringResource(R.string.logout_confirm_title)) },
             text = { Text(stringResource(R.string.logout_confirm_body)) },
@@ -277,12 +273,11 @@ private fun LeaderboardRow(entry: LeaderboardEntryDto) {
 private fun ProfileScreenPreview() {
     TayanchTheme {
         ProfileContent(
+            state = ProfileState(),
             data = PreviewSamples.profileData,
+            onIntent = {},
             contentPadding = PaddingValues(0.dp),
-            scope = "major",
-            onScope = {},
             onOpenResume = {},
-            onLogout = {},
         )
     }
 }

@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.flashcard
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,9 +31,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,7 +46,9 @@ import uz.tayanch.app.data.dto.FlashcardDto
 import uz.tayanch.app.ui.components.CodeBlock
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
+import uz.tayanch.app.ui.theme.TayanchControl
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
@@ -60,70 +57,49 @@ fun FlashcardScreen(
     onFinish: () -> Unit,
     vm: FlashcardViewModel = koinViewModel(),
 ) {
-    LaunchedEffect(contentId) { vm.load(contentId) }
-    StateContent(vm.loadState, onRetry = { vm.load(contentId) }) {
-        if (vm.isComplete) {
-            DeckCleared(vm.rewardXp, onFinish)
-        } else {
-            DeckView(vm, onFinish)
-        }
+    val state = vm.collectState()
+    val load = { vm.onIntent(FlashcardIntent.Load(contentId)) }
+    LaunchedEffect(contentId) { load() }
+    StateContent(state.load, onRetry = load) {
+        if (state.isComplete) DeckCleared(state.rewardXp, onFinish)
+        else FlashcardDeck(state, vm::onIntent, onBack = onFinish)
     }
 }
 
 @Composable
-private fun DeckView(vm: FlashcardViewModel, onFinish: () -> Unit) {
-    val card = vm.current ?: return
-    LaunchedEffect(card.id) { vm.resetShownClock() }
-    FlashcardDeck(
-        card = card,
-        remaining = vm.queue.size,
-        total = vm.total,
-        frozen = vm.frozen,
-        onResult = vm::onResult,
-        onReset = vm::acknowledgeFreezeAndReset,
-        onBack = onFinish,
-    )
-}
-
-@Composable
 private fun FlashcardDeck(
-    card: FlashcardDto,
-    remaining: Int,
-    total: Int,
-    frozen: Boolean,
-    onResult: (Boolean) -> Unit,
-    onReset: () -> Unit,
+    state: FlashcardState,
+    onIntent: (FlashcardIntent) -> Unit,
     onBack: () -> Unit,
 ) {
-    var flipped by remember(card.id) { mutableStateOf(false) }
-
+    val card = state.card ?: return
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             Text(stringResource(R.string.flashcards_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.cards_remaining, remaining, total), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.cards_remaining, state.queue.size, state.deck.size), style = MaterialTheme.typography.labelLarge)
         }
         Spacer(Modifier.height(8.dp))
         SecurityNote(stringResource(R.string.flashcards_security_note))
 
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            FlipCard(card = card, flipped = flipped, onTap = { flipped = !flipped })
+            FlipCard(card = card, flipped = state.flipped, onTap = { onIntent(FlashcardIntent.Flip) })
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(shape = TayanchControl.Shape, onClick = { onResult(false) }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(shape = TayanchControl.Shape, onClick = { onIntent(FlashcardIntent.Answer(known = false)) }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.btn_review))
             }
-            Button(shape = TayanchControl.Shape, onClick = { onResult(true) }, modifier = Modifier.weight(1f)) {
+            Button(shape = TayanchControl.Shape, onClick = { onIntent(FlashcardIntent.Answer(known = true)) }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.btn_know_it))
             }
         }
     }
 
-    if (frozen) {
+    if (state.frozen) {
         AlertDialog(
             onDismissRequest = { },
-            confirmButton = { TextButton(onClick = onReset) { Text(stringResource(R.string.btn_start_over)) } },
+            confirmButton = { TextButton(onClick = { onIntent(FlashcardIntent.RestartDeck) }) { Text(stringResource(R.string.btn_start_over)) } },
             title = { Text(stringResource(R.string.dialog_slow_down_title)) },
             text = { Text(stringResource(R.string.dialog_slow_down_body)) },
         )
@@ -201,12 +177,8 @@ private fun DeckCleared(xp: Int, onFinish: () -> Unit) {
 private fun FlashcardScreenPreview() {
     TayanchTheme {
         FlashcardDeck(
-            card = PreviewSamples.flashcard,
-            remaining = 4,
-            total = 5,
-            frozen = false,
-            onResult = {},
-            onReset = {},
+            state = FlashcardState(deck = listOf(PreviewSamples.flashcard), queue = listOf(0)),
+            onIntent = {},
             onBack = {},
         )
     }

@@ -1,7 +1,5 @@
 package uz.tayanch.app.ui.career
 
-import uz.tayanch.app.ui.theme.TayanchControl
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,9 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,8 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
-import uz.tayanch.app.ui.theme.SuccessGreen
-import uz.tayanch.app.ui.theme.TayanchTheme
 import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.ArenaStatusDto
 import uz.tayanch.app.data.dto.AssignmentState
@@ -51,7 +44,11 @@ import uz.tayanch.app.data.dto.CareerHubDto
 import uz.tayanch.app.data.dto.MockInterviewStatusDto
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
+import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
+import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
 fun CareerScreen(
@@ -60,34 +57,38 @@ fun CareerScreen(
     onOpenInterview: () -> Unit,
     vm: CareerViewModel = koinViewModel(),
 ) {
-    StateContent(vm.state, Modifier.padding(contentPadding).fillMaxSize(), onRetry = vm::load) { hub ->
+    val state = vm.collectState()
+    StateContent(
+        state.hub, Modifier.padding(contentPadding).fillMaxSize(), onRetry = { vm.onIntent(CareerIntent.Retry) },
+    ) { hub ->
         CareerContent(
+            state = state,
             hub = hub,
+            onIntent = vm::onIntent,
             contentPadding = contentPadding,
-            busy = vm.busy,
             onOpenBattle = onOpenBattle,
             onRequestMock = onOpenInterview,
-            onSubmit = vm::submitAssignment,
         )
     }
 
-    if (vm.message != null) {
+    state.message?.let { text ->
+        val dismiss = { vm.onIntent(CareerIntent.DismissMessage) }
         AlertDialog(
-            onDismissRequest = vm::clearMessage,
-            confirmButton = { TextButton(onClick = vm::clearMessage) { Text(stringResource(R.string.ok)) } },
-            text = { Text(vm.message!!) },
+            onDismissRequest = dismiss,
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
+            text = { Text(text) },
         )
     }
 }
 
 @Composable
 private fun CareerContent(
+    state: CareerState,
     hub: CareerHubDto,
+    onIntent: (CareerIntent) -> Unit,
     contentPadding: PaddingValues,
-    busy: Boolean,
     onOpenBattle: () -> Unit,
     onRequestMock: () -> Unit,
-    onSubmit: (levelId: String, url: String) -> Unit,
 ) {
     Column(
         Modifier
@@ -103,8 +104,8 @@ private fun CareerContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ArenaCard(hub.arena, onOpenBattle)
-        MockInterviewCard(hub.mock_interview, busy = busy, onRequest = onRequestMock)
-        AssignmentsCard(assignments = hub.assignments, busy = busy, onSubmit = onSubmit)
+        MockInterviewCard(hub.mock_interview, busy = state.busy, onRequest = onRequestMock)
+        AssignmentsCard(hub.assignments, state.links, state.busy, onIntent)
         SecurityNote(stringResource(R.string.career_security_note))
         Spacer(Modifier.height(8.dp))
     }
@@ -169,10 +170,10 @@ private fun MockInterviewCard(status: MockInterviewStatusDto, busy: Boolean, onR
 @Composable
 private fun AssignmentsCard(
     assignments: List<AssignmentStatusDto>,
+    links: Map<String, String>,
     busy: Boolean,
-    onSubmit: (levelId: String, url: String) -> Unit,
+    onIntent: (CareerIntent) -> Unit,
 ) {
-    val urlInputs = remember { mutableStateMapOf<String, String>() }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.career_assignments), style = MaterialTheme.typography.titleMedium)
@@ -191,17 +192,17 @@ private fun AssignmentsCard(
                     }
                     if (a.state == AssignmentState.AVAILABLE || a.state == AssignmentState.REJECTED) {
                         Spacer(Modifier.height(6.dp))
-                        val value = urlInputs[a.level_id].orEmpty()
+                        val value = links[a.level_id].orEmpty()
                         OutlinedTextField(
                             value = value,
-                            onValueChange = { urlInputs[a.level_id] = it },
+                            onValueChange = { onIntent(CareerIntent.EditLink(a.level_id, it)) },
                             label = { Text(stringResource(R.string.field_github)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(6.dp))
                         OutlinedButton(shape = TayanchControl.Shape, 
-                            onClick = { onSubmit(a.level_id, value) },
+                            onClick = { onIntent(CareerIntent.SubmitAssignment(a.level_id)) },
                             enabled = value.isNotBlank() && !busy,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.btn_submit_assignment)) }
@@ -235,12 +236,12 @@ private fun defang(url: String): String =
 private fun CareerScreenPreview() {
     TayanchTheme {
         CareerContent(
+            state = CareerState(),
             hub = PreviewSamples.careerHub,
+            onIntent = {},
             contentPadding = PaddingValues(0.dp),
-            busy = false,
             onOpenBattle = {},
             onRequestMock = {},
-            onSubmit = { _, _ -> },
         )
     }
 }

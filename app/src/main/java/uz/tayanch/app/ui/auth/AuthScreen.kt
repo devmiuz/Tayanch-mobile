@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,8 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,14 +40,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import org.koin.androidx.compose.koinViewModel
-import uz.tayanch.app.ui.theme.SuccessGreen
-import uz.tayanch.app.ui.theme.TayanchControl
-import uz.tayanch.app.ui.theme.TayanchTheme
 import uz.tayanch.app.R
 import uz.tayanch.app.ui.components.SecurityNote
+import uz.tayanch.app.ui.mvi.CollectEffects
+import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.security.SecureScreenEffect
 import uz.tayanch.app.ui.security.findActivity
+import uz.tayanch.app.ui.theme.SuccessGreen
+import uz.tayanch.app.ui.theme.TayanchControl
+import uz.tayanch.app.ui.theme.TayanchTheme
 
 @Composable
 fun AuthScreen(
@@ -63,25 +62,25 @@ fun AuthScreen(
 
     val context = LocalContext.current
     val activity = context.findActivity() as? FragmentActivity
-    val showBiometric = !vm.state.isRegister && vm.hasEnrolledSession &&
+    val state = vm.collectState()
+    vm.CollectEffects { effect ->
+        when (effect) {
+            is AuthEffect.Authenticated -> onAuthenticated(effect.onboarded)
+        }
+    }
+    val showBiometric = !state.isRegister && state.hasEnrolledSession &&
             activity != null && BiometricAuthenticator.isAvailable(context)
 
     AuthContent(
-        state = vm.state,
-        canSubmit = vm.canSubmit,
+        state = state,
         showBiometric = showBiometric,
-        onSetMode = vm::setMode,
-        onPhone = vm::onPhone,
-        onName = vm::onName,
-        onAge = vm::onAge,
-        onPassword = vm::onPassword,
-        onSubmit = { vm.submit(onAuthenticated) },
+        onIntent = vm::onIntent,
         onForgotPassword = onForgotPassword,
         onBiometric = {
             activity?.let {
                 BiometricAuthenticator.prompt(
                     activity = it,
-                    onSuccess = { vm.completeBiometricUnlock(onAuthenticated) },
+                    onSuccess = { vm.onIntent(AuthIntent.BiometricUnlocked) },
                     onError = { },
                 )
             }
@@ -91,15 +90,9 @@ fun AuthScreen(
 
 @Composable
 private fun AuthContent(
-    state: AuthUiState,
-    canSubmit: Boolean,
+    state: AuthState,
     showBiometric: Boolean,
-    onSetMode: (Boolean) -> Unit,
-    onPhone: (String) -> Unit,
-    onName: (String) -> Unit,
-    onAge: (String) -> Unit,
-    onPassword: (String) -> Unit,
-    onSubmit: () -> Unit,
+    onIntent: (AuthIntent) -> Unit,
     onForgotPassword: () -> Unit,
     onBiometric: () -> Unit,
 ) {
@@ -134,11 +127,11 @@ private fun AuthContent(
             tabs = {
                 Tab(
                     selected = !state.isRegister,
-                    onClick = { onSetMode(false) },
+                    onClick = { onIntent(AuthIntent.SetMode(register = false)) },
                     text = { Text(stringResource(R.string.tab_login)) })
                 Tab(
                     selected = state.isRegister,
-                    onClick = { onSetMode(true) },
+                    onClick = { onIntent(AuthIntent.SetMode(register = true)) },
                     text = { Text(stringResource(R.string.tab_register)) })
             }
         )
@@ -146,7 +139,7 @@ private fun AuthContent(
 
         OutlinedTextField(
             value = state.phone,
-            onValueChange = onPhone,
+            onValueChange = { onIntent(AuthIntent.Phone(it)) },
             label = { Text(stringResource(R.string.field_phone)) },
             singleLine = true,
             shape = TayanchControl.Shape,
@@ -158,7 +151,7 @@ private fun AuthContent(
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = state.fullName,
-                onValueChange = onName,
+                onValueChange = { onIntent(AuthIntent.Name(it)) },
                 label = { Text(stringResource(R.string.field_full_name)) },
                 singleLine = true,
                 shape = TayanchControl.Shape,
@@ -167,7 +160,7 @@ private fun AuthContent(
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = state.age,
-                onValueChange = onAge,
+                onValueChange = { onIntent(AuthIntent.Age(it)) },
                 label = { Text(stringResource(R.string.field_age)) },
                 singleLine = true,
                 shape = TayanchControl.Shape,
@@ -179,7 +172,7 @@ private fun AuthContent(
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = state.password,
-            onValueChange = onPassword,
+            onValueChange = { onIntent(AuthIntent.Password(it)) },
             label = { Text(stringResource(R.string.field_password)) },
             singleLine = true,
             shape = TayanchControl.Shape,
@@ -203,8 +196,8 @@ private fun AuthContent(
 
         Spacer(Modifier.height(20.dp))
         Button(
-            onClick = onSubmit,
-            enabled = canSubmit && !state.loading,
+            onClick = { onIntent(AuthIntent.Submit) },
+            enabled = state.canSubmit && !state.loading,
             shape = TayanchControl.Shape,
             modifier = Modifier
                 .fillMaxWidth()
@@ -289,14 +282,8 @@ private fun AuthScreenPreview() {
     TayanchTheme {
         AuthContent(
             state = PreviewSamples.authState,
-            canSubmit = true,
             showBiometric = false,
-            onSetMode = {},
-            onPhone = {},
-            onName = {},
-            onAge = {},
-            onPassword = {},
-            onSubmit = {},
+            onIntent = {},
             onForgotPassword = {},
             onBiometric = {},
         )

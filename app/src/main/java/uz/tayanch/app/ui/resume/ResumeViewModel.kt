@@ -3,10 +3,6 @@ package uz.tayanch.app.ui.resume
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -15,13 +11,32 @@ import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.repository.TayanchRepository
+import uz.tayanch.app.ui.mvi.MviViewModel
 
-data class ResumeUiState(
+data class ResumeForm(
+    val fullName: String = "Jasur Abdullaev",
+    val headline: String = "Junior Android dasturchi · Kiberxavfsizlik",
+    val skills: String = "Kotlin, Jetpack Compose, OWASP, Git",
+    val experience: String = "Tayanch — Mobil dasturchi (amaliyot), 2025",
+    val education: String = "Xalqaro Islom Akademiyasi — Kiberxavfsizlik, 2020–2024",
+    val links: String = "github.com/jasur · linkedin.com/in/jasur",
+)
+
+data class ResumeState(
     val info: ResumeInfoDto? = null,
     val loading: Boolean = false,
     val message: String? = null,
     val error: String? = null,
+    val form: ResumeForm = ResumeForm(),
+    val saved: Boolean = false,
 )
+
+sealed interface ResumeIntent {
+    data class Upload(val uri: Uri) : ResumeIntent
+    data object Delete : ResumeIntent
+    data class Edit(val form: ResumeForm) : ResumeIntent
+    data object Save : ResumeIntent
+}
 
 /**
  * Pillar 22 — the candidate's PDF resume.
@@ -36,25 +51,31 @@ class ResumeViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
     private val context: Context,
-) : ViewModel() {
-
-    var state by mutableStateOf(ResumeUiState(loading = true))
-        private set
+) : MviViewModel<ResumeState, ResumeIntent, Nothing>(ResumeState(loading = true)) {
 
     init { refresh() }
 
-    fun refresh() {
+    override fun onIntent(intent: ResumeIntent) {
+        when (intent) {
+            is ResumeIntent.Upload -> upload(intent.uri)
+            ResumeIntent.Delete -> delete()
+            is ResumeIntent.Edit -> reduce { copy(form = intent.form, saved = false) }
+            ResumeIntent.Save -> reduce { copy(saved = true) }
+        }
+    }
+
+    private fun refresh() {
         viewModelScope.launch {
-            state = runCatching { repo.getResumeInfo() }.fold(
-                onSuccess = { ResumeUiState(info = it) },
-                onFailure = { ResumeUiState(error = res.error(it, R.string.error_request_failed)) },
+            runCatching { repo.getResumeInfo() }.fold(
+                onSuccess = { info -> reduce { copy(info = info, loading = false) } },
+                onFailure = ::showError,
             )
         }
     }
 
-    fun upload(uri: Uri) {
-        if (state.loading) return
-        state = state.copy(loading = true, error = null, message = null)
+    private fun upload(uri: Uri) {
+        if (current.loading) return
+        reduce { copy(loading = true, error = null, message = null) }
         viewModelScope.launch {
             val result = runCatching {
                 val (name, bytes) = withContext(Dispatchers.IO) { read(uri) }
@@ -62,23 +83,28 @@ class ResumeViewModel(
                 if (!bytes.startsWith(PDF_MAGIC)) throw IllegalArgumentException(res.string(R.string.resume_pdf_not_pdf))
                 repo.uploadResume(name, bytes)
             }
-            state = result.fold(
-                onSuccess = { ResumeUiState(info = it, message = res.string(R.string.resume_pdf_uploaded)) },
-                onFailure = { state.copy(loading = false, error = res.error(it, R.string.error_request_failed)) },
+            result.fold(
+                onSuccess = { info ->
+                    reduce { copy(info = info, loading = false, message = res.string(R.string.resume_pdf_uploaded)) }
+                },
+                onFailure = ::showError,
             )
         }
     }
 
-    fun delete() {
-        if (state.loading) return
-        state = state.copy(loading = true, error = null, message = null)
+    private fun delete() {
+        if (current.loading) return
+        reduce { copy(loading = true, error = null, message = null) }
         viewModelScope.launch {
-            state = runCatching { repo.deleteResume() }.fold(
-                onSuccess = { ResumeUiState(info = null, message = it.message) },
-                onFailure = { state.copy(loading = false, error = res.error(it, R.string.error_request_failed)) },
+            runCatching { repo.deleteResume() }.fold(
+                onSuccess = { reply -> reduce { copy(info = null, loading = false, message = reply.message) } },
+                onFailure = ::showError,
             )
         }
     }
+
+    private fun showError(e: Throwable) =
+        reduce { copy(loading = false, error = res.error(e, R.string.error_request_failed)) }
 
     /** Reads at most MAX_BYTES + 1 bytes, so a huge file is rejected without loading it all. */
     private fun read(uri: Uri): Pair<String, ByteArray> {

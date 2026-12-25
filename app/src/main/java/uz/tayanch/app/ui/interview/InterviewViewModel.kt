@@ -2,10 +2,6 @@ package uz.tayanch.app.ui.interview
 
 import android.util.Log
 import android.view.TextureView
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -18,6 +14,7 @@ import uz.tayanch.app.data.dto.InterviewSessionDto
 import uz.tayanch.app.data.interview.CallEvent
 import uz.tayanch.app.data.interview.VideoCall
 import uz.tayanch.app.data.repository.TayanchRepository
+import uz.tayanch.app.ui.mvi.MviViewModel
 
 sealed interface InterviewPhase {
     data object Requesting : InterviewPhase
@@ -35,16 +32,35 @@ sealed interface InterviewPhase {
     data class Error(val message: String) : InterviewPhase
 }
 
+data class InterviewState(
+    val phase: InterviewPhase = InterviewPhase.Requesting,
+    val interviewer: String? = null,
+    val micOn: Boolean = true,
+    val cameraOn: Boolean = true,
+    val permissionDenied: Boolean = false,
+)
+
+sealed interface InterviewIntent {
+    data object Retry : InterviewIntent
+    data object PermissionsGranted : InterviewIntent
+    data object PermissionsDenied : InterviewIntent
+    data object ToggleMic : InterviewIntent
+    data object ToggleCamera : InterviewIntent
+    data class Foreground(val visible: Boolean) : InterviewIntent
+    data class LocalVideoReady(val view: TextureView) : InterviewIntent
+    data class RemoteVideoReady(val view: TextureView, val uid: Int) : InterviewIntent
+}
+
+sealed interface InterviewEffect {
+    /** The interviewer has accepted: time for the camera and microphone. */
+    data object AskPermissions : InterviewEffect
+}
+
 class InterviewViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
     private val call: VideoCall,
-) : ViewModel() {
-
-    var phase by mutableStateOf<InterviewPhase>(InterviewPhase.Requesting); private set
-    var interviewer by mutableStateOf<String?>(null); private set
-    var micOn by mutableStateOf(true); private set
-    var cameraOn by mutableStateOf(true); private set
+) : MviViewModel<InterviewState, InterviewIntent, InterviewEffect>(InterviewState()) {
 
     private var session: InterviewSessionDto? = null
     private var polling: Job? = null
@@ -54,20 +70,41 @@ class InterviewViewModel(
         start()
     }
 
+    override fun onIntent(intent: InterviewIntent) {
+        when (intent) {
+            InterviewIntent.Retry -> start()
+            InterviewIntent.PermissionsGranted -> join()
+            InterviewIntent.PermissionsDenied -> reduce { copy(permissionDenied = true) }
+            InterviewIntent.ToggleMic -> {
+                reduce { copy(micOn = !micOn) }
+                call.setMicOn(current.micOn)
+            }
+            InterviewIntent.ToggleCamera -> {
+                reduce { copy(cameraOn = !cameraOn) }
+                call.setCameraOn(current.cameraOn)
+            }
+            // The camera must not stay on while the app is in the background.
+            is InterviewIntent.Foreground -> if (current.cameraOn) call.setCameraOn(intent.visible)
+            is InterviewIntent.LocalVideoReady -> call.showLocal(intent.view)
+            is InterviewIntent.RemoteVideoReady -> call.showRemote(intent.view, intent.uid)
+        }
+    }
+
+    private fun show(phase: InterviewPhase) = reduce { copy(phase = phase) }
+
     /** Sends the request (the server reuses one that is still open) and follows its status. */
-    fun start() {
+    private fun start() {
         call.leave()
         polling?.cancel()
         session = null
-        interviewer = null
-        phase = InterviewPhase.Requesting
+        reduce { copy(phase = InterviewPhase.Requesting, interviewer = null) }
         polling = viewModelScope.launch {
             try {
                 repo.requestMockInterview()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                phase = InterviewPhase.Error(res.error(e, R.string.error_request_failed))
+                show(InterviewPhase.Error(res.error(e, R.string.error_request_failed)))
                 return@launch
             }
             while (true) {
@@ -78,7 +115,7 @@ class InterviewViewModel(
                 } catch (e: Exception) {
                     // A lost poll must not end a running call; the next one may succeed.
                     if (session == null) {
-                        phase = InterviewPhase.Error(res.error(e, R.string.error_request_failed))
+                        show(InterviewPhase.Error(res.error(e, R.string.error_request_failed)))
                         return@launch
                     }
                 }
@@ -92,46 +129,48 @@ class InterviewViewModel(
         when (s.status) {
             "ACCEPTED" -> {
                 if (s.agora_app_id == DEV_AGORA_APP_ID) {
-                    phase = InterviewPhase.NoVideoService
+                    show(InterviewPhase.NoVideoService)
                     return true
                 }
                 val first = session == null
                 session = s
-                interviewer = s.interviewer_name
-                if (first) phase = InterviewPhase.Accepted
+                reduce { copy(interviewer = s.interviewer_name) }
+                if (first) {
+                    show(InterviewPhase.Accepted)
+                    emit(InterviewEffect.AskPermissions)
+                }
                 return false
             }
             "COMPLETED", "REJECTED" -> {
                 call.leave()
-                phase = if (s.status == "COMPLETED") InterviewPhase.Finished(s.score) else InterviewPhase.Rejected
+                show(if (s.status == "COMPLETED") InterviewPhase.Finished(s.score) else InterviewPhase.Rejected)
                 return true
             }
             else -> {
-                phase = InterviewPhase.Waiting
+                show(InterviewPhase.Waiting)
                 return false
             }
         }
     }
 
-    /** Called by the screen once both permissions are granted. */
-    fun join() {
+    private fun join() {
         val s = session ?: return
-        if (phase != InterviewPhase.Accepted) return
-        phase = InterviewPhase.Connecting
+        if (current.phase != InterviewPhase.Accepted) return
+        show(InterviewPhase.Connecting)
         runCatching {
             call.join(s.agora_app_id!!, s.channel!!, s.agora_token!!, s.uid!!)
-            if (!micOn) call.setMicOn(false)         // keep the choice after a retry
-            if (!cameraOn) call.setCameraOn(false)
+            if (!current.micOn) call.setMicOn(false)         // keep the choice after a retry
+            if (!current.cameraOn) call.setCameraOn(false)
         }.onFailure { fail(it.javaClass.simpleName) }
     }
 
     private fun onCallEvent(event: CallEvent) {
         when (event) {
             CallEvent.Joined ->
-                phase = (phase as? InterviewPhase.InCall)?.copy(reconnecting = false) ?: InterviewPhase.InCall()
-            is CallEvent.PeerJoined -> phase = InterviewPhase.InCall(peerUid = event.uid)
-            CallEvent.PeerLeft -> phase = InterviewPhase.InCall()
-            CallEvent.Reconnecting -> (phase as? InterviewPhase.InCall)?.let { phase = it.copy(reconnecting = true) }
+                show((current.phase as? InterviewPhase.InCall)?.copy(reconnecting = false) ?: InterviewPhase.InCall())
+            is CallEvent.PeerJoined -> show(InterviewPhase.InCall(peerUid = event.uid))
+            CallEvent.PeerLeft -> show(InterviewPhase.InCall())
+            CallEvent.Reconnecting -> (current.phase as? InterviewPhase.InCall)?.let { show(it.copy(reconnecting = true)) }
             CallEvent.TokenExpiring -> session?.agora_token?.let(call::renewToken)   // polling keeps it fresh
             is CallEvent.Failed -> fail("Agora code ${event.code}")
         }
@@ -141,17 +180,8 @@ class InterviewViewModel(
         Log.w("Interview", "Video call failed: $reason")
         polling?.cancel()
         call.leave()
-        phase = InterviewPhase.Error(res.string(R.string.interview_failed))
+        show(InterviewPhase.Error(res.string(R.string.interview_failed)))
     }
-
-    fun showLocal(view: TextureView) = call.showLocal(view)
-    fun showRemote(view: TextureView, uid: Int) = call.showRemote(view, uid)
-
-    fun toggleMic() { micOn = !micOn; call.setMicOn(micOn) }
-    fun toggleCamera() { cameraOn = !cameraOn; call.setCameraOn(cameraOn) }
-
-    /** The camera must not stay on while the app is in the background. */
-    fun onForeground(visible: Boolean) { if (cameraOn) call.setCameraOn(visible) }
 
     override fun onCleared() = call.leave()
 

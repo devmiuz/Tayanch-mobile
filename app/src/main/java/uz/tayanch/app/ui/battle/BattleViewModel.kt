@@ -1,10 +1,5 @@
 package uz.tayanch.app.ui.battle
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -20,6 +15,37 @@ import uz.tayanch.app.data.arena.ArenaEvent.Winner
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.mvi.MviViewModel
+import uz.tayanch.app.ui.mvi.countdown
+
+data class BattleState(
+    val load: UiState<Unit> = UiState.Loading,
+    val opponent: OpponentDto? = null,
+    val question: QuizQuestionDto? = null,
+    val index: Int = 0,
+    val total: Int = 0,
+    val remaining: Int = 0,
+    val selected: String? = null,
+    /** My answer is locked in; the opponent may still be thinking. */
+    val answered: Boolean = false,
+    val inResult: Boolean = false,
+    val myScore: Int = 0,
+    val oppScore: Int = 0,
+    val lastMyCorrect: Boolean? = null,
+    val lastOppCorrect: Boolean = false,
+    val winner: Winner? = null,
+    val resultDetail: String = "",
+) {
+    val isComplete: Boolean get() = winner != null
+}
+
+sealed interface BattleIntent {
+    /** Starts looking for an opponent; a no-op while a battle is on or finished. */
+    data object Search : BattleIntent
+    data class Choose(val optionId: String) : BattleIntent
+    data object Submit : BattleIntent
+    data object Backgrounded : BattleIntent
+}
 
 /**
  * 1v1 Arena. This class only mirrors what the [Arena] reports: the server opens the
@@ -29,50 +55,38 @@ import uz.tayanch.app.ui.components.UiState
 class BattleViewModel(
     private val arena: Arena,
     private val res: ResourceProvider,
-) : ViewModel() {
-
-    var loadState by mutableStateOf<UiState<Unit>>(UiState.Loading); private set
-    var opponent by mutableStateOf<OpponentDto?>(null); private set
-
-    var current by mutableStateOf<QuizQuestionDto?>(null); private set
-    var index by mutableIntStateOf(0); private set
-    var total by mutableIntStateOf(0); private set
-    var selected by mutableStateOf<String?>(null); private set
-    /** My answer is locked in; the opponent may still be thinking. */
-    var answered by mutableStateOf(false); private set
-    var inResult by mutableStateOf(false); private set
-
-    var myScore by mutableIntStateOf(0); private set
-    var oppScore by mutableIntStateOf(0); private set
-    var lastMyCorrect by mutableStateOf<Boolean?>(null); private set
-    var lastOppCorrect by mutableStateOf(false); private set
-
-    var winner by mutableStateOf<Winner?>(null); private set
-    var resultDetail by mutableStateOf(""); private set
-    val isComplete: Boolean get() = winner != null
+) : MviViewModel<BattleState, BattleIntent, Nothing>(BattleState()) {
 
     private var answers = Channel<ArenaAnswer>(Channel.UNLIMITED)
     private var battle: Job? = null
+    private var timer: Job? = null
 
-    /** Starts looking for an opponent; a no-op while a battle is on or finished. */
-    fun load() {
-        if (battle?.isActive == true || isComplete) return
-        loadState = UiState.Loading
-        current = null
-        myScore = 0
-        oppScore = 0
+    override fun onIntent(intent: BattleIntent) {
+        when (intent) {
+            BattleIntent.Search -> search()
+            is BattleIntent.Choose -> reduce { if (inResult || answered) this else copy(selected = intent.optionId) }
+            BattleIntent.Submit -> current.selected?.let(::send)
+            BattleIntent.Backgrounded -> giveUp()
+        }
+    }
+
+    private fun search() {
+        if (battle?.isActive == true || current.isComplete) return
+        reduce { BattleState() }
         answers = Channel(Channel.UNLIMITED)
         battle = viewModelScope.launch {
             try {
                 arena.play(answers).collect(::onEvent)
                 // The connection closed without a verdict.
-                if (!isComplete && loadState !is UiState.Error) fail(R.string.battle_connection_lost)
+                if (!current.isComplete && current.load !is UiState.Error) fail(R.string.battle_connection_lost)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (isComplete) return@launch
-                if (current != null) fail(R.string.battle_connection_lost)
-                else loadState = UiState.Error(res.error(e, R.string.error_matchmaking))
+                if (current.isComplete) return@launch
+                if (current.question != null) fail(R.string.battle_connection_lost)
+                else reduce { copy(load = UiState.Error(res.error(e, R.string.error_matchmaking))) }
+            } finally {
+                timer?.cancel()
             }
         }
     }
@@ -81,51 +95,63 @@ class BattleViewModel(
         when (e) {
             ArenaEvent.Waiting -> Unit
             ArenaEvent.NoOpponent -> fail(R.string.battle_no_opponent)
-            is ArenaEvent.Matched -> { opponent = e.opponent; total = e.total }
+            is ArenaEvent.Matched -> reduce { copy(opponent = e.opponent, total = e.total) }
             is ArenaEvent.Round -> {
-                index = e.index
-                selected = null
-                answered = false
-                inResult = false
-                current = e.question
-                loadState = UiState.Success(Unit)
+                reduce {
+                    copy(
+                        load = UiState.Success(Unit),
+                        question = e.question,
+                        index = e.index,
+                        remaining = e.question.duration_sec,
+                        selected = null,
+                        answered = false,
+                        inResult = false,
+                    )
+                }
+                timer?.cancel()
+                timer = viewModelScope.launch {
+                    countdown(e.question.duration_sec) { left -> reduce { copy(remaining = left) } }
+                    send(current.selected)
+                }
             }
             is ArenaEvent.RoundResult -> {
-                lastMyCorrect = e.myCorrect
-                lastOppCorrect = e.opponentCorrect
-                myScore = e.myScore
-                oppScore = e.opponentScore
-                inResult = true
+                timer?.cancel()
+                reduce {
+                    copy(
+                        inResult = true,
+                        lastMyCorrect = e.myCorrect,
+                        lastOppCorrect = e.opponentCorrect,
+                        myScore = e.myScore,
+                        oppScore = e.opponentScore,
+                    )
+                }
             }
             is ArenaEvent.End -> {
-                myScore = e.myScore
-                oppScore = e.opponentScore
-                resultDetail = when (e.reason) {
-                    Reason.FORFEIT -> res.string(R.string.battle_forfeit_win)
-                    Reason.SPEED -> res.string(R.string.battle_tie_speed, "%.1f".format(e.timeDiffSec))
-                    Reason.SCORE -> res.string(R.string.battle_final_score, e.myScore, e.opponentScore)
+                timer?.cancel()
+                reduce {
+                    copy(
+                        load = UiState.Success(Unit),
+                        winner = e.winner,
+                        myScore = e.myScore,
+                        oppScore = e.opponentScore,
+                        resultDetail = when (e.reason) {
+                            Reason.FORFEIT -> res.string(R.string.battle_forfeit_win)
+                            Reason.SPEED -> res.string(R.string.battle_tie_speed, "%.1f".format(e.timeDiffSec))
+                            Reason.SCORE -> res.string(R.string.battle_final_score, e.myScore, e.opponentScore)
+                        },
+                    )
                 }
-                winner = e.winner
-                loadState = UiState.Success(Unit)
             }
         }
     }
 
-    private fun fail(message: Int) { loadState = UiState.Error(res.string(message)) }
-
-    fun choose(optionId: String) {
-        if (!inResult && !answered) selected = optionId
-    }
-
-    fun submit(auto: Boolean = false) {
-        if (!auto && selected == null) return
-        send(selected)
-    }
+    private fun fail(message: Int) = reduce { copy(load = UiState.Error(res.string(message))) }
 
     private fun send(optionId: String?) {
-        if (current == null || inResult || answered || isComplete) return
-        answered = true
-        answers.trySend(ArenaAnswer(index, optionId))
+        val s = current
+        if (s.question == null || s.inResult || s.answered || s.isComplete) return
+        reduce { copy(answered = true) }
+        answers.trySend(ArenaAnswer(s.index, optionId))
     }
 
     /**
@@ -133,9 +159,9 @@ class BattleViewModel(
      * answer) gives the round up; leaving while still searching stops the search, so
      * nobody is paired with a player who is not there.
      */
-    fun onBackgrounded() {
-        if (current != null) {
-            selected = selected.takeIf { answered }
+    private fun giveUp() {
+        if (current.question != null) {
+            reduce { copy(selected = selected.takeIf { answered }) }
             send(null)
         } else if (battle?.isActive == true) {
             battle?.cancel()
