@@ -58,6 +58,7 @@ object ApiRoutes {
     val alerts: String get() = decode(ALERTS)
     val alert: String get() = decode(ALERT)
     val logout: String get() = decode(LOGOUT)
+    val closeAccount: String get() = decode(CLOSE_ACCOUNT)
     /** Goes after [content] and the id. */
     val readingSession: String get() = decode(READING_SESSION)
 
@@ -70,6 +71,7 @@ object ApiRoutes {
 
     private val QUIZ_END: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 37, 20, 16, 27, 65, 6, 6, 48)
     private val LOGOUT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 15, 7, 51, 14, 12, 21)
+    private val CLOSE_ACCOUNT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 26, 13, 1, 16, 13)
     private val READING_SESSION: ByteArray = byteArrayOf(123, 18, 28, 18, 29, 10, 7, 58)
 
     private val VACANCIES: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 34, 0, 26, 0, 0, 0, 1, 49, 18)

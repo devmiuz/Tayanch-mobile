@@ -5,8 +5,8 @@ import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.SecurityAlertDto
+import uz.tayanch.app.data.SignOutSender
 import uz.tayanch.app.data.repository.TayanchRepository
-import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.ui.mvi.MviViewModel
 
 data class DeviceAlertState(
@@ -28,7 +28,7 @@ sealed interface DeviceAlertEffect {
 /** Pillar 30 — asks the owner about sign-ins from a device the account never used before. */
 class DeviceAlertViewModel(
     private val repo: TayanchRepository,
-    private val store: SecureSessionStore,
+    private val signOut: SignOutSender,
     private val res: ResourceProvider,
 ) : MviViewModel<DeviceAlertState, DeviceAlertIntent, DeviceAlertEffect>(DeviceAlertState()) {
 
@@ -54,7 +54,7 @@ class DeviceAlertViewModel(
                 onSuccess = {
                     reduce { copy(alerts = alerts - alert, sending = false) }
                     if (!mine) {
-                        store.clear()
+                        signOut.signOut()
                         emit(DeviceAlertEffect.ResetPassword)
                     }
                 },

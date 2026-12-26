@@ -100,6 +100,15 @@
     <string name="profile_security_note">Profile loaded from /users/me — identity comes from the JWT, not a guessable id</string>
     <string name="btn_logout">Log out</string>
     <string name="btn_cancel">Cancel</string>
+    <string name="close_account_title">Delete account</string>
+    <string name="close_account_warning">This cannot be undone</string>
+    <string name="close_account_now">Your account is closed at once: you are signed out on every device, and employers and mentors no longer see you, your applications or your resume.</string>
+    <string name="close_account_later">Your name, phone number, resume, XP and test results are permanently erased from the server within 30 days.</string>
+    <string name="close_account_kept">The security log keeps only an internal number without a name and the time of actions. You can register with the same phone number later, but old results are not restored.</string>
+    <string name="close_account_password">Your password, to confirm</string>
+    <string name="close_account_confirm">Delete my account</string>
+    <string name="close_account_done">Your account has been deleted</string>
+    <string name="close_account_done_body">Your personal data is permanently erased from the server within 30 days.</string>
     <string name="logout_confirm_title">Log out?</string>
     <string name="logout_confirm_body">Logging out wipes all your saved data on this device (session, profile, interests).</string>
 

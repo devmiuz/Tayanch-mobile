@@ -113,7 +113,7 @@ data/
   network/        ApiRoutes (XOR-obfuscated) · NetworkModule (real client + MockEngine)
   repository/     TayanchRepository — the one gateway to the network
   security/       KeystoreCrypto · BiometricKey · SecureSessionStore · SessionManager
-                  CryptoTransit (RSA) · AppSignature (HMAC) · NativeSecrets (NDK) · DeviceInfo
+                  CryptoTransit (RSA) · AppSignature (HMAC) · NativeSecrets (NDK) · DeviceInfo · DeviceKey
                   BreachCheck (HIBP) · InputSanitizer · SecureClock · RootDetector · CopyDetector
 cpp/           secrets.cpp + CMakeLists.txt — NDK secret store (libtayanch_secrets.so)
 ui/
@@ -166,6 +166,8 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 | 21 | Password strength gate and leaked-password check (HIBP, k-anonymity) | `ui/auth/PasswordStrength`, `data/security/BreachCheck` (preview) | `security/passwords.py`, `security/breach.py` (decides) |
 | 24 | One-time codes through Telegram Gateway for registration and password reset: stored as HMAC, 5 minutes, 5 guesses, 3 sends | `ui/auth/AuthViewModel`, `ui/auth/PasswordResetViewModel` | `security/otp.py`, `routers/auth.py` |
 | 16 | 15-minute access token + rotating refresh token; reuse ends the session | `data/network/NetworkModule` | `security/jwt_handler.py`, `routers/auth.py` |
+| 26 | Tokens tied to a Keystore key: every request is signed with it; a copied token opens nothing and blocks the account until its owner resets the password. A new IP address alone never blocks | `data/security/DeviceKey`, `data/network/NetworkModule` | `security/device_proof.py`, `security/fraud.py` |
+| 27 | Only the original app signs in (Android Key Attestation): the secure hardware names the package, the certificate the APK was signed with and the state of the bootloader; a patched and re-signed copy, an emulator or an unlocked phone is refused. Off until `TAYANCH_APP_CERT_SHA256` is set | `data/security/DeviceKey` | `security/attestation.py` |
 | 15 | One live session per account; signing out also ends it on the server | `data/security/SessionManager`, `data/repository/TayanchRepository` | `security/deps.py`, `routers/auth.py` |
 | 10 | Identity taken from the token, never from the request (IDOR) | `/users/me` routes | `security/deps.py` |
 | · | Role checks: candidate, interviewer, administrator; only the assigned interviewer may score | — | `security/deps.py`, `routers/interviewer.py` |
@@ -182,7 +184,7 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 | 9 | Unpinning, taking a call, leaving the app, turning the screen off, a split screen or a foreign window ends the test at once: it gives 0 XP, earlier XP stays; offline does not avoid it; folding or turning the phone is allowed | `ui/exam/ExamWatch`, `data/Outbox` | `routers/quiz.py` (`/quiz/end`) |
 | 17 | Arena WebSocket: token checked before accepting, origin, signed frames, replay protection; the server runs the battle | `data/arena/LiveArena`, `data/security/AppSignature` | `routers/arena.py`, `services/battle.py`, `security/ws_security.py` |
 | 22 | Proof of presence: focused reading time, distractions, too fast flashcards | `ui/content/ContentViewModel`, `ui/flashcard/FlashcardViewModel` | `routers/roadmap.py` (statistics only, no XP) |
-| 30 | Fraud rules: new device, shared device or IP, password spraying, too fast answers, repeatedly broken tests, forked, renamed or copied GitHub project; a person decides | `data/security/DeviceInfo`, `ui/security/DeviceAlertViewModel` | `security/fraud.py`, `services/github.py`, `routers/admin_fraud.py` |
+| 30 | Fraud rules: new device, shared device or IP, password spraying, too fast answers, repeatedly broken tests, forked, renamed or copied GitHub project; a person decides, except for a stolen token (26) | `data/security/DeviceInfo`, `ui/security/DeviceAlertViewModel` | `security/fraud.py`, `services/github.py`, `routers/admin_fraud.py` |
 | · | Change log: who changed a score, an application or an account, old → new, IP, time | — | `security/audit.py` |
 | 5 | A quiz answer is kept encrypted and resent until the server takes it, even after the app was closed; the server judges the time, and a repeat gets the first verdict | `data/Outbox` | `services/grading.py` |
 
@@ -215,6 +217,10 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
   phone is a separate person to the app and is allowed.
 - **One-time codes (24)** reach only numbers that have Telegram. If a code cannot be
   delivered, the user is not told: the server only logs it.
+- **A changed APK** (smali patching) still opens, but cannot sign in once the check of the
+  signature is on. Phones without hardware attestation cannot sign in then either, and
+  a leaked attestation key works until Google revokes it. Tried on a Samsung Galaxy A34
+  (Android 17): the original app signed in, the same app signed with another key did not.
 - **Signing out offline** clears the phone, but the server session lasts until the refresh
   token expires (7 days).
 - **Rules of a test (9)** are noticed by the app, so a modified app could keep silent, and a

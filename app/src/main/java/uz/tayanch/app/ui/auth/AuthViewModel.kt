@@ -1,17 +1,22 @@
 package uz.tayanch.app.ui.auth
 
+import android.util.Base64
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.SignOutSender
 import uz.tayanch.app.data.dto.LoginRequest
 import uz.tayanch.app.data.dto.RegisterRequest
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.BreachCheck
 import uz.tayanch.app.data.security.CryptoTransit
+import uz.tayanch.app.data.security.DeviceKey
 import uz.tayanch.app.data.security.InputSanitizer
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.ui.mvi.MviViewModel
@@ -62,6 +67,7 @@ sealed interface AuthEffect {
 class AuthViewModel(
     private val repo: TayanchRepository,
     private val store: SecureSessionStore,
+    private val signOut: SignOutSender,
     private val res: ResourceProvider,
 ) : MviViewModel<AuthState, AuthIntent, AuthEffect>(AuthState(hasEnrolledSession = store.hasEnrolledSession)) {
 
@@ -121,7 +127,7 @@ class AuthViewModel(
             // Pillar 3 — hold the plaintext in a CharArray we can zero, not just a String.
             val pwChars = s.password.toCharArray()
             val result = runCatching {
-                val (password, enc) = sealPassword(pwChars)  // Pillar 7
+                val (password, enc, deviceKey) = prepare(pwChars)
                 if (s.isRegister) {
                     repo.register(
                         RegisterRequest(
@@ -131,16 +137,22 @@ class AuthViewModel(
                             password = password,
                             code = s.code,
                             enc = enc,
+                            device_chain = deviceKey?.chain,
                         ),
-                    )
+                    ) to deviceKey
                 } else {
-                    repo.login(LoginRequest(phone_number = s.phone, password = password, enc = enc))
+                    repo.login(
+                        LoginRequest(phone_number = s.phone, password = password, enc = enc, device_chain = deviceKey?.chain),
+                    ) to deviceKey
                 }
             }
             pwChars.fill('\u0000')  // Pillar 3 — wipe the plaintext copy
             result.fold(
-                onSuccess = { resp ->
-                    store.saveSession(resp.access_token, resp.refresh_token, resp.session_id, resp.onboarded)
+                onSuccess = { (resp, deviceKey) ->
+                    signOut.signOut()       // a session that was still open here ends, and its data goes with it
+                    store.saveSession(
+                        resp.access_token, resp.refresh_token, resp.session_id, resp.onboarded, deviceKey?.alias,
+                    )
                     // Persist the registrant's full name (encrypted) for the Profile screen.
                     if (s.isRegister) store.saveFullName(InputSanitizer.clean(s.fullName))
                     // Pillar 3 — drop the PII held in UI state once it has been dispatched.
@@ -155,18 +167,22 @@ class AuthViewModel(
         }
     }
 
+    private data class Prepared(val password: String, val enc: String?, val deviceKey: DeviceKey.Fresh?)
+
     /**
      * Pillar 7 — against the real backend, seal the password with the server's RSA
      * public key (OAEP-SHA256) and tag it; the offline mock has no key, so it sends
      * plaintext (enc = null). The CharArray is never turned into a String here.
+     * Pillars 26, 27 — the same answer brings the challenge for this sign-in's device key.
      */
-    private suspend fun sealPassword(pw: CharArray): Pair<String, String?> =
-        if (BuildConfig.USE_REAL_BACKEND) {
-            val key = repo.getPublicKey()
-            CryptoTransit.seal(pw, key.public_key, key.key_id) to CryptoTransit.ALG
-        } else {
-            String(pw) to null
+    private suspend fun prepare(pw: CharArray): Prepared {
+        if (!BuildConfig.USE_REAL_BACKEND) return Prepared(String(pw), null, null)
+        val server = repo.getPublicKey()
+        val deviceKey = withContext(Dispatchers.IO) {   // the secure hardware may take a second
+            DeviceKey.create(store.deviceKey, Base64.decode(server.challenge, Base64.DEFAULT))
         }
+        return Prepared(CryptoTransit.seal(pw, server.public_key, server.key_id), CryptoTransit.ALG, deviceKey)
+    }
 
     private companion object { const val RESEND_SECONDS = 60 }
 }

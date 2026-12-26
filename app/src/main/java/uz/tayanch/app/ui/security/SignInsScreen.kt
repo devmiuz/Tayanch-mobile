@@ -107,6 +107,7 @@ private fun SignInRow(event: LoginEventDto) {
 
 private fun LoginEventDto.titleRes(): Int = when {
     channel == "register" -> if (success) R.string.signins_registered else R.string.signins_code
+    channel == "delete" -> R.string.signins_code
     channel == "reset" -> if (success) R.string.signins_reset else R.string.signins_code
     success -> R.string.signins_ok
     else -> R.string.signins_failed

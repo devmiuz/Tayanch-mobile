@@ -24,6 +24,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import okhttp3.CertificatePinner
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.dto.ContentDetailDto
@@ -41,8 +42,10 @@ import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.mock.MockData
 import uz.tayanch.app.data.security.AppSignature
 import uz.tayanch.app.data.security.DeviceInfo
+import uz.tayanch.app.data.security.DeviceKey
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -111,16 +114,11 @@ object NetworkModule {
             }
             .addInterceptor { chain ->
                 val req = chain.request()
-                val sig = AppSignature.sign(req.method, req.url.encodedPath)
-                chain.proceed(
-                    req.newBuilder()
-                        .header(AppSignature.HEADER_TS, sig.timestamp)
-                        .header(AppSignature.HEADER_NONCE, sig.nonce)
-                        .header(AppSignature.HEADER_SIG, sig.signature)
-                        .header(DeviceInfo.HEADER_ID, device.id)
-                        .header("User-Agent", device.userAgent)
-                        .build(),
-                )
+                val resp = chain.proceed(signed(req, store, sessions, device))
+                if (resp.header(AppSignature.HEADER_RETRY) == null || req.body?.isOneShot() == true) return@addInterceptor resp
+                resp.headers.getDate("Date")?.let(AppSignature::syncClock)
+                resp.close()
+                chain.proceed(signed(req, store, sessions, device))
             }
             .build()
 
@@ -139,17 +137,16 @@ object NetworkModule {
                     // itself is rejected (the session was replaced — Pillar 15), wipe
                     // the local session and signal the UI to bounce to the gateway.
                     refreshTokens {
-                        val rt = store.refreshToken()
-                        if (rt == null) {
-                            sessions.invalidate(SessionManager.Reason.REFRESH_FAILED)
-                            return@refreshTokens null
-                        }
+                        // Null: the user signed out while this request was on its way.
+                        val rt = store.refreshToken() ?: return@refreshTokens null
                         val resp = client.post(ApiRoutes.refresh) {
                             markAsRefreshTokenRequest()
                             contentType(ContentType.Application.Json)
                             setBody(RefreshRequest(rt))
                         }
-                        if (resp.status.isSuccess()) {
+                        if (store.refreshToken() != rt) {
+                            null            // signed out, or into another account, in the meantime
+                        } else if (resp.status.isSuccess()) {
                             val body = resp.body<AuthResponse>()
                             store.updateTokens(body.access_token, body.refresh_token)
                             BearerTokens(body.access_token, body.refresh_token)
@@ -166,6 +163,35 @@ object NetworkModule {
                 contentType(ContentType.Application.Json)
             }
         }
+    }
+
+    /** Pillars 13 and 26 — signed by the app and by the key of this phone. */
+    private fun signed(req: Request, store: SecureSessionStore, sessions: SessionManager, device: DeviceInfo): Request {
+        val sig = AppSignature.sign(req.method, req.url.encodedPath)
+        val target = req.url.encodedPath + (req.url.encodedQuery?.let { "?$it" } ?: "")
+        val proof = try {
+            store.deviceKey?.let { DeviceKey.sign(it, req.method, target, sig.timestamp, sig.nonce) }
+        } catch (e: Exception) {
+            // Never sent unsigned: the server would take the token for a stolen one.
+            throw IOException("The device key is not available", e)
+        }
+        if (proof == null && store.isTiedToDevice()) {
+            sessions.invalidate(SessionManager.Reason.REFRESH_FAILED)
+            throw IOException("The device key is gone")
+        }
+        return req.newBuilder()
+            .header(AppSignature.HEADER_TS, sig.timestamp)
+            .header(AppSignature.HEADER_NONCE, sig.nonce)
+            .header(AppSignature.HEADER_SIG, sig.signature)
+            .header(DeviceInfo.HEADER_ID, device.id)
+            .header("User-Agent", device.userAgent)
+            .apply {
+                if (proof != null) {
+                    header(DeviceKey.HEADER_KEY, proof.key)
+                    header(DeviceKey.HEADER_PROOF, proof.proof)
+                }
+            }
+            .build()
     }
 
     // ------------------------------- mock ------------------------------------
@@ -202,6 +228,9 @@ object NetworkModule {
 
                     path == ApiRoutes.logout ->
                         respond(statusJson("SIGNED_OUT", "Sessiya yopildi"), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.closeAccount ->
+                        respond(statusJson("CLOSED", "Hisob o'chirildi"), HttpStatusCode.OK, jsonHeaders)
 
                     path.startsWith(ApiRoutes.content) && path.endsWith(ApiRoutes.readingSession) ->
                         respond(statusJson("SAVED", "Saqlandi"), HttpStatusCode.OK, jsonHeaders)

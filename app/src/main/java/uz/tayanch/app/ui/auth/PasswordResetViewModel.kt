@@ -4,13 +4,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.dto.PasswordResetConfirm
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.BreachCheck
-import uz.tayanch.app.data.security.CryptoTransit
 import uz.tayanch.app.ui.mvi.MviViewModel
 
 data class PasswordResetState(
@@ -87,7 +85,7 @@ class PasswordResetViewModel(
                 if (BreachCheck.isBreached(s.newPassword)) {
                     throw IllegalStateException(res.string(R.string.error_password_breached))
                 }
-                val (password, enc) = seal(pwChars)
+                val (password, enc) = repo.sealPassword(pwChars)
                 repo.confirmPasswordReset(PasswordResetConfirm(s.phone, s.code, password, enc))
             }
             pwChars.fill(' ')
@@ -97,15 +95,6 @@ class PasswordResetViewModel(
             )
         }
     }
-
-    /** Pillar 7 — same sealing as AuthViewModel; the offline mock has no key. */
-    private suspend fun seal(pw: CharArray): Pair<String, String?> =
-        if (BuildConfig.USE_REAL_BACKEND) {
-            val key = repo.getPublicKey()
-            CryptoTransit.seal(pw, key.public_key, key.key_id) to CryptoTransit.ALG
-        } else {
-            String(pw) to null
-        }
 
     private fun startCountdown() {
         countdown?.cancel()

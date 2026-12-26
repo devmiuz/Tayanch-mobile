@@ -1,6 +1,7 @@
 package uz.tayanch.app.data.security
 
 import java.security.SecureRandom
+import java.util.Date
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -22,12 +23,23 @@ object AppSignature {
     const val HEADER_NONCE = "X-App-Nonce"
     const val HEADER_SIG = "X-App-Signature"
 
+    /** The server asks to sign again: the clock of the phone is wrong or the request came twice. */
+    const val HEADER_RETRY = "X-Proof-Retry"
+
     private val rng = SecureRandom()
+
+    /** How far the clock of the phone is behind the server's. */
+    @Volatile
+    private var clockLagMs = 0L
+
+    fun syncClock(serverTime: Date) {
+        clockLagMs = serverTime.time - System.currentTimeMillis()
+    }
 
     data class Headers(val timestamp: String, val nonce: String, val signature: String)
 
     fun sign(method: String, path: String): Headers {
-        val ts = (System.currentTimeMillis() / 1000).toString()
+        val ts = ((System.currentTimeMillis() + clockLagMs) / 1000).toString()
         val nonce = randomHex(16)
         val message = "$method\n$path\n$ts\n$nonce"
         return Headers(ts, nonce, hmacHex(message))

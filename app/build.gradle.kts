@@ -104,6 +104,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime)   // tells the server about a sign-out made offline
     implementation(libs.rootbeer)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)   // logos go through the app's own Ktor client

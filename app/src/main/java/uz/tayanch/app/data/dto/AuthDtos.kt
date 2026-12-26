@@ -16,6 +16,7 @@ data class RegisterRequest(
     val password: String,
     val code: String,
     val enc: String? = null,
+    val device_chain: List<String>? = null,
 )
 
 @Serializable
@@ -23,6 +24,8 @@ data class LoginRequest(
     val phone_number: String,
     val password: String,
     val enc: String? = null,
+    /** Certificates of the key made for this sign-in (Pillars 26 and 27). */
+    val device_chain: List<String>? = null,
 )
 
 /** Sent to /auth/refresh to rotate the token pair (Pillar 16). */
@@ -46,12 +49,20 @@ data class PublicKeyResponse(
     val public_key: String,
     val key_id: String,
     val alg: String = "rsa-oaep-sha256",
+    val challenge: String = "",
 )
 
 /** Pillar 24 — asks the server to send a one-time code (registration or password reset). */
 @Serializable
 data class PhoneRequest(
     val phone_number: String,
+)
+
+/** Pillar 28 — the password once more, sealed as at sign-in. */
+@Serializable
+data class CloseAccountRequest(
+    val password: String,
+    val enc: String? = null,
 )
 
 /** Pillar 24 — step 2: the code plus the new (RSA-sealed) password. */

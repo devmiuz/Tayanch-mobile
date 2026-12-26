@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.SignOutSender
 import uz.tayanch.app.data.dto.LeaderboardResponse
 import uz.tayanch.app.data.dto.UserProfileDto
 import uz.tayanch.app.data.repository.TayanchRepository
@@ -39,6 +40,7 @@ sealed interface ProfileEffect {
 class ProfileViewModel(
     private val repo: TayanchRepository,
     private val store: SecureSessionStore,
+    private val signOut: SignOutSender,
     private val res: ResourceProvider,
 ) : MviViewModel<ProfileState, ProfileIntent, ProfileEffect>(ProfileState()) {
 
@@ -54,9 +56,7 @@ class ProfileViewModel(
             ProfileIntent.AskLogout -> reduce { copy(confirmLogout = true) }
             ProfileIntent.CancelLogout -> reduce { copy(confirmLogout = false) }
             ProfileIntent.Logout -> {
-                val token = store.refreshToken()
-                store.clear()
-                token?.let(repo::signOut)
+                signOut.signOut()
                 reduce { copy(confirmLogout = false) }
                 emit(ProfileEffect.LoggedOut)
             }

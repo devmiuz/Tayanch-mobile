@@ -20,6 +20,7 @@ import uz.tayanch.app.ui.flashcard.FlashcardScreen
 import uz.tayanch.app.ui.interview.InterviewScreen
 import uz.tayanch.app.ui.jobs.JobDetailScreen
 import uz.tayanch.app.ui.onboarding.OnboardingScreen
+import uz.tayanch.app.ui.profile.CloseAccountScreen
 import uz.tayanch.app.ui.quiz.QuizScreen
 import uz.tayanch.app.ui.resume.ResumeScreen
 import uz.tayanch.app.ui.security.SignInsScreen
@@ -84,6 +85,7 @@ fun TayanchNavGraph(startDestination: String) {
                 onOpenInterview = { nav.navigate(Routes.INTERVIEW) },
                 onOpenResume = { nav.navigate(Routes.RESUME) },
                 onOpenSignIns = { nav.navigate(Routes.SIGN_INS) },
+                onCloseAccount = { nav.navigate(Routes.CLOSE_ACCOUNT) },
                 onResetPassword = {
                     nav.navigate(Routes.AUTH) {
                         popUpTo(Routes.MAIN) { inclusive = true }
@@ -144,6 +146,17 @@ fun TayanchNavGraph(startDestination: String) {
 
         composable(Routes.SIGN_INS) {
             SignInsScreen(onBack = { nav.popBackStack() })
+        }
+
+        composable(Routes.CLOSE_ACCOUNT) {
+            CloseAccountScreen(
+                onBack = { nav.popBackStack() },
+                onClosed = {
+                    nav.navigate(Routes.AUTH) {
+                        popUpTo(Routes.MAIN) { inclusive = true }
+                    }
+                },
+            )
         }
 
         composable(Routes.INTERVIEW) {

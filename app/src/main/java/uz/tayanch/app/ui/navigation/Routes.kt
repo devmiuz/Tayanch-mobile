@@ -15,6 +15,7 @@ object Routes {
     const val INTERVIEW = "interview"
     const val OTP = "otp"
     const val SIGN_INS = "sign-ins"
+    const val CLOSE_ACCOUNT = "close-account"
 
     const val ARG_CONTENT_ID = "contentId"
     const val ARG_VACANCY_ID = "vacancyId"

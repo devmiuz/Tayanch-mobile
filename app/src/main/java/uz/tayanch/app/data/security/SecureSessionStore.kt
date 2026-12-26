@@ -1,6 +1,7 @@
 package uz.tayanch.app.data.security
 
 import android.content.Context
+import android.util.Base64
 import androidx.core.content.edit
 import kotlinx.serialization.json.Json
 import uz.tayanch.app.data.Interests
@@ -28,11 +29,12 @@ class SecureSessionStore(context: Context, private val cache: OfflineCache) {
     val hasEnrolledSession: Boolean
         get() = prefs.contains(KEY_ACCESS)
 
-    fun saveSession(access: String, refresh: String, sessionId: String, onboarded: Boolean) {
+    fun saveSession(access: String, refresh: String, sessionId: String, onboarded: Boolean, deviceKey: String?) {
         prefs.edit {
             putString(KEY_ACCESS, KeystoreCrypto.encrypt(access))
             putString(KEY_REFRESH, KeystoreCrypto.encrypt(refresh))
             putString(KEY_SESSION, KeystoreCrypto.encrypt(sessionId))
+            putString(KEY_DEVICE_KEY, deviceKey)
             putBoolean(KEY_ONBOARDED, onboarded)
         }
     }
@@ -51,6 +53,15 @@ class SecureSessionStore(context: Context, private val cache: OfflineCache) {
     fun accessToken(): String? = prefs.getString(KEY_ACCESS, null)?.let(KeystoreCrypto::decrypt)
     fun refreshToken(): String? = prefs.getString(KEY_REFRESH, null)?.let(KeystoreCrypto::decrypt)
     fun sessionId(): String? = prefs.getString(KEY_SESSION, null)?.let(KeystoreCrypto::decrypt)
+
+    /** Alias of the [DeviceKey] this session was opened with. */
+    val deviceKey: String? get() = prefs.getString(KEY_DEVICE_KEY, null)
+
+    /** Whether the server tied this session to [DeviceKey] (Pillar 26). */
+    fun isTiedToDevice(): Boolean = runCatching {
+        val claims = accessToken()!!.split('.')[1]
+        "\"cnf\"" in String(Base64.decode(claims, Base64.URL_SAFE or Base64.NO_PADDING))
+    }.getOrDefault(false)
 
     /** The learning interests picked at onboarding; drive the roadmap, quiz & Arena. */
     fun saveInterests(picked: List<InterestDto>) {
@@ -99,6 +110,7 @@ class SecureSessionStore(context: Context, private val cache: OfflineCache) {
         const val KEY_ACCESS = "access"
         const val KEY_REFRESH = "refresh"
         const val KEY_SESSION = "session"
+        const val KEY_DEVICE_KEY = "device_key"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_INTERESTS = "interests"
         const val KEY_INTEREST_NAMES = "interest_names"

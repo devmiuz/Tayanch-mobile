@@ -28,35 +28,37 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.data.OfflineCache
-import uz.tayanch.app.data.dto.AssignmentSubmitRequest
-import uz.tayanch.app.data.dto.ContentType
-import uz.tayanch.app.data.dto.PasswordResetConfirm
-import uz.tayanch.app.data.dto.PhoneRequest
 import uz.tayanch.app.data.dto.AlertAnswer
-import uz.tayanch.app.data.dto.LoginEventDto
-import uz.tayanch.app.data.dto.LogoutRequest
-import uz.tayanch.app.data.dto.QuestionReportRequest
-import uz.tayanch.app.data.dto.ReadingSessionRequest
-import uz.tayanch.app.data.dto.SecurityAlertDto
-import uz.tayanch.app.data.dto.ResumeInfoDto
+import uz.tayanch.app.data.dto.AssignmentSubmitRequest
 import uz.tayanch.app.data.dto.AuthResponse
 import uz.tayanch.app.data.dto.CareerHubDto
+import uz.tayanch.app.data.dto.CloseAccountRequest
 import uz.tayanch.app.data.dto.ContentDetailDto
+import uz.tayanch.app.data.dto.ContentType
 import uz.tayanch.app.data.dto.InterestsResponse
 import uz.tayanch.app.data.dto.InterviewSessionDto
 import uz.tayanch.app.data.dto.LeaderboardResponse
+import uz.tayanch.app.data.dto.LoginEventDto
 import uz.tayanch.app.data.dto.LoginRequest
+import uz.tayanch.app.data.dto.LogoutRequest
 import uz.tayanch.app.data.dto.MajorsResponse
 import uz.tayanch.app.data.dto.OnboardingRequest
 import uz.tayanch.app.data.dto.OpponentDto
+import uz.tayanch.app.data.dto.PasswordResetConfirm
+import uz.tayanch.app.data.dto.PhoneRequest
 import uz.tayanch.app.data.dto.PublicKeyResponse
+import uz.tayanch.app.data.dto.QuestionReportRequest
 import uz.tayanch.app.data.dto.QuizGradeResponse
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.dto.QuizSubmitRequest
+import uz.tayanch.app.data.dto.ReadingSessionRequest
 import uz.tayanch.app.data.dto.RefreshRequest
 import uz.tayanch.app.data.dto.RegisterRequest
+import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.dto.RoadmapResponse
+import uz.tayanch.app.data.dto.SecurityAlertDto
 import uz.tayanch.app.data.dto.SimpleStatusResponse
 import uz.tayanch.app.data.dto.TestEndRequest
 import uz.tayanch.app.data.dto.TestEndResponse
@@ -65,6 +67,7 @@ import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.network.ApiRoutes
 import uz.tayanch.app.data.network.NetworkModule
+import uz.tayanch.app.data.security.CryptoTransit
 import uz.tayanch.app.data.security.SecureSessionStore
 
 /**
@@ -122,7 +125,7 @@ class TayanchRepository(
 
     /** Ktor keeps the tokens in memory. Without this, requests after signing in to
      *  another account would still be sent in the name of the previous one. */
-    private fun forgetTokens() =
+    fun forgetTokens() =
         client.authProviders.filterIsInstance<BearerAuthProvider>().forEach { it.clearToken() }
 
     /** Pillar 7 — fetch the RSA public key used to seal the password field. */
@@ -241,15 +244,24 @@ class TayanchRepository(
     suspend fun confirmPasswordReset(req: PasswordResetConfirm): SimpleStatusResponse =
         client.post(ApiRoutes.passwordResetConfirm) { withoutSession(); setBody(req) }.okBody()
 
-    /**
-     * Ends the session on the server, so its tokens stop working everywhere. The
-     * phone has erased them by now and does not wait for the answer: without a
-     * connection the user can still sign out, and the server's copy runs out by itself.
-     */
-    fun signOut(token: String) {
-        forgetTokens()
-        sendAndForget { client.post(ApiRoutes.logout) { withoutSession(); setBody(LogoutRequest(token)) } }
+    /** Ends the session on the server: both of its tokens stop working. Called by [SignOutSender]. */
+    suspend fun signOut(token: String): SimpleStatusResponse =
+        client.post(ApiRoutes.logout) { withoutSession(); setBody(LogoutRequest(token)) }.okBody()
+
+    /** Pillar 28 — closes the account; the server ends its session together with it. */
+    suspend fun closeAccount(password: CharArray): SimpleStatusResponse {
+        val (sealed, enc) = sealPassword(password)
+        return client.post(ApiRoutes.closeAccount) { setBody(CloseAccountRequest(sealed, enc)) }.okBody()
     }
+
+    /** Pillar 7 — the password as it goes on the wire, and how it is sealed; the offline mock has no key. */
+    suspend fun sealPassword(pw: CharArray): Pair<String, String?> =
+        if (BuildConfig.USE_REAL_BACKEND) {
+            val key = getPublicKey()
+            CryptoTransit.seal(pw, key.public_key, key.key_id) to CryptoTransit.ALG
+        } else {
+            String(pw) to null
+        }
 
     /** Proof-of-Presence figures for the reader's own profile (Pillar 22). */
     fun reportReading(contentId: String, session: ReadingSessionRequest) = sendAndForget {

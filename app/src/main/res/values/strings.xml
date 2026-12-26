@@ -107,6 +107,16 @@
     <string name="profile_security_note">Profil /users/me orqali olinadi — shaxs JWT\'dan aniqlanadi, taxmin qilinadigan id orqali emas</string>
     <string name="btn_logout">Chiqish</string>
     <string name="btn_cancel">Bekor qilish</string>
+    <!-- Pillar 28: the 30 days are KEEP_DAYS on the server and are repeated on the web page. -->
+    <string name="close_account_title">Hisobni o\'chirish</string>
+    <string name="close_account_warning">Bu amalni ortga qaytarib bo\'lmaydi</string>
+    <string name="close_account_now">Hisobingiz darhol yopiladi: barcha qurilmalarda sessiya tugaydi, ish beruvchilar va mentorlar sizni, arizalaringizni va rezyumengizni boshqa ko\'rmaydi.</string>
+    <string name="close_account_later">Ismingiz, telefon raqamingiz, rezyumengiz, XP va test natijalaringiz 30 kun ichida serverdan butunlay yo\'q qilinadi.</string>
+    <string name="close_account_kept">Xavfsizlik jurnalida faqat ismsiz ichki raqam va amallar vaqti qoladi. Shu telefon raqami bilan keyin yangidan ro\'yxatdan o\'tishingiz mumkin, lekin eski natijalar tiklanmaydi.</string>
+    <string name="close_account_password">Tasdiqlash uchun parolingiz</string>
+    <string name="close_account_confirm">Hisobimni o\'chirish</string>
+    <string name="close_account_done">Hisobingiz o\'chirildi</string>
+    <string name="close_account_done_body">Shaxsiy ma\'lumotlaringiz 30 kun ichida serverdan butunlay yo\'q qilinadi.</string>
     <string name="logout_confirm_title">Hisobdan chiqasizmi?</string>
     <string name="logout_confirm_body">Chiqsangiz, ushbu qurilmada saqlangan barcha ma\'lumotlaringiz (sessiya, profil, qiziqishlar) o\'chiriladi.</string>
 

@@ -66,6 +66,7 @@ fun MainScaffold(
     onOpenInterview: () -> Unit,
     onOpenResume: () -> Unit,
     onOpenSignIns: () -> Unit,
+    onCloseAccount: () -> Unit,
     onResetPassword: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -130,6 +131,7 @@ fun MainScaffold(
                     contentPadding = innerPadding,
                     onOpenResume = onOpenResume,
                     onOpenSignIns = onOpenSignIns,
+                    onCloseAccount = onCloseAccount,
                     onLogout = onLogout,
                 )
             }

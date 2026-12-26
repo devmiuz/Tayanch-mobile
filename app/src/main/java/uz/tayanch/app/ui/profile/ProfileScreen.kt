@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -63,6 +64,7 @@ fun ProfileScreen(
     contentPadding: PaddingValues,
     onOpenResume: () -> Unit,
     onOpenSignIns: () -> Unit,
+    onCloseAccount: () -> Unit,
     onLogout: () -> Unit,
     vm: ProfileViewModel = koinViewModel(),
 ) {
@@ -76,7 +78,7 @@ fun ProfileScreen(
     StateContent(
         state.data, Modifier.padding(contentPadding).fillMaxSize(), onRetry = { vm.onIntent(ProfileIntent.Retry) },
     ) { data ->
-        ProfileContent(state, data, vm::onIntent, contentPadding, onOpenResume, onOpenSignIns)
+        ProfileContent(state, data, vm::onIntent, contentPadding, onOpenResume, onOpenSignIns, onCloseAccount)
     }
 }
 
@@ -88,6 +90,7 @@ private fun ProfileContent(
     contentPadding: PaddingValues,
     onOpenResume: () -> Unit,
     onOpenSignIns: () -> Unit,
+    onCloseAccount: () -> Unit,
 ) {
     val profile = data.profile
     Column(
@@ -125,6 +128,11 @@ private fun ProfileContent(
             Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("  " + stringResource(R.string.btn_logout))
         }
+        TextButton(
+            onClick = onCloseAccount,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.close_account_title)) }
         Spacer(Modifier.height(8.dp))
     }
 
@@ -292,6 +300,7 @@ private fun ProfileScreenPreview() {
             contentPadding = PaddingValues(0.dp),
             onOpenResume = {},
             onOpenSignIns = {},
+            onCloseAccount = {},
         )
     }
 }
