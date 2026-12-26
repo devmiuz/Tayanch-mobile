@@ -6,14 +6,15 @@ knowledge in a cheat-resistant quiz engine, lets peers compete 1-to-1, and track
 career velocity — all built to showcase a **defense-in-depth security architecture**
 for a Cyber Security Management diploma.
 
-This is the Android client. It runs **fully standalone against mock data**: the Ktor
-HTTP client is wired to a `MockEngine` that serves JSON exactly as a real backend would.
-Swapping in a real server later is a one-line engine change (see *Going live* below).
+This is the Android client. By default it runs **standalone against mock data**: the Ktor
+HTTP client is wired to a `MockEngine` that answers in the backend's own JSON format. One
+build flag switches it to the FastAPI server (see *Going live* below). The server and the
+"Tayanch Evaluator" web portal live in `Tayanch/backend` and `Tayanch/admin-panel`.
 
 > [!WARNING]
 > **This build ships with placeholder/dev secrets and runs on mock data by default.**
-> The certificate pins, the NDK HMAC/XOR keys, the backend host, the Agora keys, and the
-> release signing key are all **fake/demo values**. Do **not** publish or run against real
+> The certificate pins, the NDK HMAC/XOR keys, the backend host and the release signing key
+> are all **fake/demo values**. Do **not** publish or run against real
 > users until you replace every item in the
 > **"⚠️ Placeholder secrets — replace before production"** section near the end of this file.
 
@@ -24,14 +25,17 @@ Swapping in a real server later is a one-line engine change (see *Going live* be
 | Layer | Choice |
 |------|--------|
 | UI | Jetpack Compose (Material 3), single-activity, Navigation-Compose |
-| State | MVVM + `StateFlow`/Compose state, unidirectional data flow |
-| Networking | **Ktor client** (`MockEngine` now → `OkHttp` later) + `kotlinx.serialization` |
+| Architecture | MVI: one `State`, `Intent`s in, one-shot `Effect`s out (`ui/mvi/MviViewModel`) |
+| DI | Koin (`di/AppModule.kt`) |
+| Networking | **Ktor client** (`MockEngine` for the demo, `OkHttp` for the server, WebSocket for the Arena) + `kotlinx.serialization` |
+| Images | Coil 3 (company logos, through the same pinned client) |
+| Video | Agora RTC (`lite-sdk`); App ID and token come from the server |
 | Async | Kotlin Coroutines |
-| Security | Keystore AES-GCM + StrongBox, biometric-bound keys, RSA-OAEP transit, NDK secrets, cert pinning, HMAC app-signature, FLAG_SECURE, R8 |
+| Security | Keystore AES-GCM + StrongBox, biometric-bound keys, RSA-OAEP transit, NDK secrets, cert pinning, HMAC app-signature, FLAG_SECURE, RootBeer, R8 |
 | Build | AGP 9.2.1 (built-in Kotlin), Kotlin 2.2.20, Gradle wrapper 9.4.1, JDK 17, compileSdk/targetSdk 37 (Android 17), minSdk 26 |
 
-No Hilt/Room/Retrofit — a tiny manual `ServiceLocator` keeps the dependency graph
-small and the security primitives explicit.
+No Room or Retrofit: saved answers are encrypted files (`data/OfflineCache.kt`), and all
+requests go through one `TayanchRepository`.
 
 ## Build & run
 
@@ -45,8 +49,8 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 Release builds (`assembleRelease`) exercise R8 shrinking + obfuscation.
 
 **First run:** you land on the auth gateway. Register (the password strength meter must
-reach *Good*) or log in with any `+998` phone (≥12 digits) and any password — the mock
-backend accepts it and returns tokens.
+reach *Good*; any SMS code except `000000` is accepted) or log in with any `+998` phone
+(≥12 digits) and any password — the mock backend accepts it and returns tokens.
 
 ## App flow
 
@@ -54,22 +58,28 @@ backend accepts it and returns tokens.
 Launch ─▶ [JWT?] ─no─▶ F1 Auth ─▶ F2 Onboarding ─▶ Main Hub
             └─yes, onboarded──────────────────────▶ Main Hub
 
-Main Hub (bottom bar): Home · Career · Profile        + Global-Quiz FAB
-   Home ─▶ Article/Video (Focus Trainer) · Flashcards · Quiz   (immersive, no bar)
-   Career ─▶ 1v1 Battle                                        (immersive, no bar)
+Main Hub (bottom bar): Home · Jobs · Career · Profile   + Global-Quiz FAB
+   Home    ─▶ Article/Video (Focus Trainer) · Flashcards · Quiz   (immersive, no bar)
+   Jobs    ─▶ Vacancy details ─▶ Apply with the uploaded resume
+   Career  ─▶ 1v1 Arena · Mock interview (video)
+   Profile ─▶ Resume · Sign-in history
 ```
 
 - **Home** – the learning roadmap: levels → topics → a row of 5 nodes
   (Article · Web · Video · Flashcards · Quiz), each level ending in a "boss" capstone
   PDF you share to your PC.
+- **Jobs** – vacancies with server-side search and categories; applying attaches a copy of
+  the encrypted PDF resume.
 - **Career** – XP-gated 1v1 Arena, mock-interview requests, and capstone submission
   with status tracking.
-- **Profile** – AI motivation, career-velocity projection, focus stats, badges, and a
-  filterable leaderboard.
+- **Profile** – weekly XP and the projected date of the next level, reading focus of the
+  last 30 days, badges, and the ranking of real candidates (top 10 + own place). All of it
+  is calculated by the server; the app only displays it.
 
 ## Learning content — interests
 
-At onboarding the candidate multi-selects from **four learning interests**, each with its
+With the real server, Claude builds the roadmap and the topic material for the candidate's
+major and interest. The demo build has **four built-in learning interests**, each with its
 own 2-level roadmap and fully-authored Level-1 content (article + weblink + video +
 flashcards + quiz, in Uzbek):
 
@@ -80,7 +90,7 @@ flashcards + quiz, in Uzbek):
 | 🎨 Grafik dizayn | Composition & hierarchy · Color theory · Typography |
 | 🤖 Android dasturlash | Kotlin basics · App components · Compose & state |
 
-The selected interest ids are stored ([SecureSessionStore]) and **drive the shared
+The selected interest ids are stored (`SecureSessionStore`) and **drive the shared
 screens**: Home shows one roadmap at a time (switcher chips when several are picked), and
 the global quiz + Arena deck are assembled from the chosen interests' question pools.
 Content lives per interest in `data/mock/{Cyber,Python,Design,Android}Content.kt`; paths
@@ -91,67 +101,115 @@ and the [Coursera graphic-design roadmap](https://www.coursera.org/resources/gra
 ## Project structure
 
 ```
+di/            AppModule — the Koin graph
 data/
-  Interests.kt single source of the 4 learning interests (id · name · emoji)
-  dto/         kotlinx.serialization DTOs (the API contract)
-  mock/        MockData (aggregator) · {Cyber,Python,Design,Android}Content · AnswerSpec
-  network/     ApiRoutes (XOR-obfuscated) · NetworkModule (Ktor + MockEngine + grader)
-  repository/  TayanchRepository — the one gateway to the network
-  security/    KeystoreCrypto(+StrongBox) · BiometricKey · SecureSessionStore · SecureClock
-               InputSanitizer · CryptoTransit(RSA) · AppSignature(HMAC) · NativeSecrets(NDK)
-               BreachCheck(HIBP) · SessionManager · RootDetector(RootBeer, release-only)
+  Interests.kt    the 4 built-in learning interests (id · name · emoji)
+  OfflineCache.kt last good server answers, AES-256-GCM encrypted, deleted on sign-out
+  arena/          Arena interface · LiveArena (WebSocket) · DemoArena
+  interview/      VideoCall (Agora)
+  dto/            kotlinx.serialization DTOs (the API contract)
+  mock/           MockData · {Cyber,Python,Design,Android}Content · AnswerSpec
+  network/        ApiRoutes (XOR-obfuscated) · NetworkModule (real client + MockEngine)
+  repository/     TayanchRepository — the one gateway to the network
+  security/       KeystoreCrypto · BiometricKey · SecureSessionStore · SessionManager
+                  CryptoTransit (RSA) · AppSignature (HMAC) · NativeSecrets (NDK) · DeviceInfo
+                  BreachCheck (HIBP) · InputSanitizer · SecureClock · RootDetector
 cpp/           secrets.cpp + CMakeLists.txt — NDK secret store (libtayanch_secrets.so)
 ui/
-  auth · onboarding · home · career · profile · content · flashcard · quiz · battle
-  components/  shared UiState/StateContent/Markdown renderer/CodeBlock/SecurityNote
+  mvi/         MviViewModel · Countdown
+  auth · onboarding · home · jobs · career · battle · interview · content · flashcard
+  quiz · profile · resume
+  components/  UiState/StateContent · MarkdownText · OfflineBanner · SecurityNote
   navigation/  Routes · MainScaffold · TayanchNavGraph
-  security/    SecureScreenEffect (FLAG_SECURE + anti-tapjacking) · RootBlockedScreen
+  security/    SecureScreenEffect · SignInsScreen · DeviceAlertViewModel · RootBlockedScreen
 ```
 
-## Security pillars (all applied, in one place)
+## Applied security pillars (app + server)
 
-Every security mechanism the app ships, grouped by layer. Each screen also shows a small
-🛡 note pointing to the pillar it exercises. The **Backend** column marks the pillars wired
-**end-to-end** to the FastAPI server (`Tayanch/backend`); `—` means the defense is fully
-client-side. Together these realise the diploma's ~25 security principles.
+Every security measure of the Tayanch system in one place. **#** is the number used in the
+code comments of both repositories, so `grep -rn "Pillar 17"` leads straight to the
+implementation. Related measures share a number, `·` marks a measure without one, and
+25–28 are not used. App paths are relative to `app/src/main/java/uz/tayanch/app/`, server
+paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 
-| # | Layer | Pillar | Android implementation | Backend counterpart |
-|---|-------|--------|------------------------|---------------------|
-| 1 | Storage & keys | Secure token storage | `SecureSessionStore` + `KeystoreCrypto` (AES-256-GCM) | — |
-| 2 | Storage & keys | Hardware-backed crypto (TEE / StrongBox) | `KeystoreCrypto` (StrongBox, TEE fallback) | — |
-| 3 | Storage & keys | Biometric-bound unlock | `BiometricKey` `CryptoObject` (Class-3) + `BiometricAuthenticator` | — |
-| 4 | Storage & keys | Binary secret storage (NDK) | `cpp/secrets.cpp` + `NativeSecrets` (JNI) — secrets in `.so`, not the DEX | shares `app_hmac_secret` |
-| 5 | Storage & keys | PII memory minimization | `CharArray` wipe in `AuthViewModel`/`CryptoTransit` + `AuthUiState` reset | — |
-| 6 | Transport & network | Transport security (HTTPS-only) | `res/xml/network_security_config.xml` (no cleartext) | TLS + HSTS headers |
-| 7 | Transport & network | Certificate pinning | OkHttp `CertificatePinner` + `<pin-set>` | TLS leaf / intermediate |
-| 8 | Transport & network | App-layer encryption in transit (RSA-OAEP) | `CryptoTransit` seals password; `enc` flag | `GET /auth/public-key` + `crypto_transit.decrypt_password` |
-| 9 | Transport & network | HMAC app-signature ("not Postman") | `AppSignature` + OkHttp interceptor (`X-App-Timestamp/Nonce/Signature`) | `AppSignatureMiddleware` |
-| 10 | Transport & network | Endpoint obfuscation | `ApiRoutes` — XOR byte arrays, key from the NDK | — |
-| 11 | Auth & session | Dual-token + refresh rotation | ktor `Auth` `bearer { refreshTokens }` + `SecureSessionStore.updateTokens` | `POST /auth/refresh` (jti rotation) |
-| 12 | Auth & session | Single-session lock | `SessionManager` evicts → `MainActivity` bounces to gateway | `active_sid` → 401 |
-| 13 | Auth & session | IDOR-safe identity | `/users/me`, identity from token (`ProfileViewModel`) | token-derived identity |
-| 14 | Auth & session | Password entropy meter | `PasswordStrength` (zxcvbn-style) | `password_strength` (authoritative) |
-| 15 | Auth & session | Breached-credential gate (HIBP k-anonymity) | `BreachCheck` (client preview) | `breach.breach_count` (authoritative) |
-| 16 | Integrity & anti-cheat | Zero-Trust grading | client submits the choice only | `NetworkModule.gradeJson` / backend grader + answer key |
-| 17 | Integrity & anti-cheat | Server-side state authority | XP total owned by the server, not the client | `serverTotalXp` / backend |
-| 18 | Integrity & anti-cheat | Anti time-tampering | `SecureClock.elapsedRealtime` (quiz/battle timers) | server UTC re-check |
-| 19 | Integrity & anti-cheat | Lifecycle anti-cheat | `QuizViewModel`/`BattleViewModel.onBackgrounded()` void on `ON_PAUSE` | — |
-| 20 | Integrity & anti-cheat | Offline resilience | `OfflineAnswerQueue` (WorkManager-style retry) | — |
-| 21 | Integrity & anti-cheat | Proof-of-Presence / anti-farming | `ContentScreen` focus engine · `FlashcardViewModel` velocity check | — |
-| 22 | App & UI hardening | Screenshot / record block (FLAG_SECURE) | `SecureScreenEffect` (Auth, Quiz, Battle, Video, Interview) | — |
-| 23 | App & UI hardening | Anti-tapjacking | `filterTouchesWhenObscured` in `SecureScreenEffect` | — |
-| 24 | App & UI hardening | WebView sandboxing | `HardenedWebView` (allowlist, no file access, Safe Browsing) | — |
-| 25 | App & UI hardening | Stored-XSS-inert content | native `MarkdownText` (no WebView/DOM) | — |
-| 26 | App & UI hardening | Input sanitization | `InputSanitizer` (length cap + strip script/SQL vectors) | `sanitizer.sanitize_text` |
-| 27 | App & UI hardening | Link defanging (anti-SSRF) | `CareerScreen.defang` | portal-side preview block |
-| 28 | App & UI hardening | R8 compiler hardening | `app/build.gradle.kts` (release) + `proguard-rules.pro` | — |
-| 29 | App & UI hardening | Root / tamper detection (**release builds only**) | `RootDetector` (RootBeer) → `MainActivity` shows a terminal `RootBlockedScreen` | — |
+### Storage and keys
 
-> **Pillar 29 note:** root detection runs **only in release builds** — `RootDetector`
-> returns `false` when `BuildConfig.DEBUG` is true, so emulators and rooted test devices
-> don't trip it during development. Local root checks are a deterrent, not a guarantee
-> (Magisk Hide/Zygisk can defeat them); pair with server-verified Play Integrity for a
-> hard gate.
+| # | Measure | App | Server |
+|---|---------|-----|--------|
+| 8 | Hardware-backed AES-256-GCM keys (StrongBox, else TEE) | `data/security/KeystoreCrypto` | — |
+| 8 | Tokens stored only as ciphertext | `data/security/SecureSessionStore` | — |
+| 8 | Biometric unlock proven by a Keystore operation (Class 3) | `data/security/BiometricKey`, `ui/auth/BiometricAuthenticator` | — |
+| 8 | Static secrets in native code, masked | `cpp/secrets.cpp`, `data/security/NativeSecrets` | — |
+| 3 | Working copy of the password wiped from memory after sealing | `ui/auth/AuthViewModel`, `data/security/CryptoTransit` | — |
+| · | Encrypted offline copies, deleted on sign-out; never used after a TLS failure | `data/OfflineCache`, `data/repository/TayanchRepository` | — |
+| 22 | Phone and salary encrypted twice (AES-256-GCM, then pgcrypto); lookup by HMAC blind index | — | `security/field_crypto.py`, `db/pg.py` |
+| 22 | PDF resume encrypted at rest, opened only for its owner, the assigned interviewer and the employer applied to | `ui/resume` | `routers/resume.py`, `security/field_crypto.py` |
+
+### Transport and network
+
+| # | Measure | App | Server |
+|---|---------|-----|--------|
+| 11 | HTTPS only; HSTS, CSP and other hardening headers | `res/xml/network_security_config.xml` | `main.py`, `deploy/Caddyfile` |
+| 18 | Certificate pinning (placeholder pins, see below) | `data/network/NetworkModule`, `<pin-set>` | — |
+| 7 | Password sealed with RSA-OAEP on top of TLS | `data/security/CryptoTransit` | `security/crypto_transit.py` |
+| 13 | HMAC signature on every request; the server's check is off by default | `data/security/AppSignature` | `security/app_signature.py` |
+| 12 | Obfuscated endpoint paths | `data/network/ApiRoutes` | — |
+| 18 | Token-bucket rate limit per account or IP address | — | `security/rate_limit.py` |
+
+### Accounts and sessions
+
+| # | Measure | App | Server |
+|---|---------|-----|--------|
+| 14 | Argon2id password hashing | — | `security/passwords.py` |
+| 21 | Password strength gate and leaked-password check (HIBP, k-anonymity) | `ui/auth/PasswordStrength`, `data/security/BreachCheck` (preview) | `security/passwords.py`, `security/breach.py` (decides) |
+| 24 | SMS codes for registration and password reset: stored as HMAC, 5 minutes, 5 guesses, 3 sends | `ui/auth/AuthViewModel`, `ui/auth/PasswordResetViewModel` | `security/otp.py`, `routers/auth.py` |
+| 16 | 15-minute access token + rotating refresh token; reuse ends the session | `data/network/NetworkModule` | `security/jwt_handler.py`, `routers/auth.py` |
+| 15 | One live session per account; signing out also ends it on the server | `data/security/SessionManager`, `data/repository/TayanchRepository` | `security/deps.py`, `routers/auth.py` |
+| 10 | Identity taken from the token, never from the request (IDOR) | `/users/me` routes | `security/deps.py` |
+| · | Role checks: candidate, interviewer, administrator; only the assigned interviewer may score | — | `security/deps.py`, `routers/interviewer.py` |
+| 23 | Sign-in log (IP, device, time) and lockout after 5 failures | `ui/security/SignInsScreen` | `security/audit.py` |
+
+### Integrity, anti-cheat and fraud
+
+| # | Measure | App | Server |
+|---|---------|-----|--------|
+| 3 | Zero-Trust grading: the app sends only the choice, the key never leaves the server | `ui/quiz/QuizViewModel` | `services/grading.py` |
+| 4 | Time measured by the server; the question is revealed when its clock starts | `data/security/SecureClock`, `ui/mvi/Countdown` (display) | `services/grading.py` |
+| 9 | XP, level, weekly XP, badges and ranking calculated by the server | — | `routers/profile.py`, `services/badges.py` |
+| 9 | Leaving the app voids the question or forfeits the battle | `ui/quiz/QuizViewModel`, `ui/battle/BattleViewModel` | — |
+| 17 | Arena WebSocket: token checked before accepting, origin, signed frames, replay protection; the server runs the battle | `data/arena/LiveArena`, `data/security/AppSignature` | `routers/arena.py`, `services/battle.py`, `security/ws_security.py` |
+| 22 | Proof of presence: focused reading time, distractions, too fast flashcards | `ui/content/ContentViewModel`, `ui/flashcard/FlashcardViewModel` | `routers/roadmap.py` (statistics only, no XP) |
+| 30 | Fraud rules: new device, shared device or IP, password spraying, too fast answers, forked, renamed or copied GitHub project; a person decides | `data/security/DeviceInfo`, `ui/security/DeviceAlertViewModel` | `security/fraud.py`, `services/github.py`, `routers/admin_fraud.py` |
+| · | Change log: who changed a score, an application or an account, old → new, IP, time | — | `security/audit.py` |
+| 5 | Answers kept when the connection drops — **partial**, see the limits | `ui/quiz/OfflineAnswerQueue` | — |
+
+### App and content hardening
+
+| # | Measure | App | Server |
+|---|---------|-----|--------|
+| 2 | Screenshots and recording blocked (sign-in, quiz, Arena, interview) | `ui/security/SecureScreen` | — |
+| 20 | Touches through overlays ignored (quiz, Arena) | `ui/security/SecureScreen` | — |
+| 19 | WebView: host allowlist, no file access, Safe Browsing | `ui/content/HardenedWebView` | — |
+| 6 | Markdown drawn natively, so stored HTML or scripts never run | `ui/components/MarkdownText` | — |
+| 6 | Uploads checked by content: images redrawn, PDFs with active content refused | — | `security/images.py`, `routers/resume.py` |
+| 1 | Free text sanitized; the server's check decides | `data/security/InputSanitizer` | `security/sanitizer.py` |
+| 12 | Submitted links shown defanged | `ui/career/CareerScreen` | — |
+| 5 | Files shared through a temporary read-only grant (`FileProvider`) | `ui/home/AssignmentShare` | — |
+| 29 | Rooted device blocked (release builds only) | `data/security/RootDetector`, `ui/security/RootBlockedScreen` | — |
+| · | R8 shrinking and obfuscation | `app/build.gradle.kts`, `proguard-rules.pro` | — |
+
+### Known limits
+
+- **Offline answers (5):** the queue is kept in memory and nothing sends it yet, so an
+  answer given without a connection is lost. Reading offline does work.
+- **Certificate pins (18)** are placeholders, and the **HMAC gate (13)** must be switched
+  on with `TAYANCH_REQUIRE_APP_SIGNATURE=true`.
+- **Root detection (29)** is local and can be defeated (Magisk Hide, Zygisk). A hard gate
+  needs server-verified Play Integrity.
+- **Signing out offline** clears the phone, but the server session lasts until the refresh
+  token expires (7 days).
+- **Copied projects (30):** a thoroughly rewritten copy is not recognised.
+- **Tests:** the server has automated tests; the app has none yet.
 
 ## Going live (swap the mock for the real backend)
 
@@ -164,7 +222,7 @@ the HMAC app-signature, RSA-sealed credentials, and refresh rotation. To use it:
 3. For release, replace the placeholder `CERT_PIN_*` / `<pin-set>` digests with the
    real server SPKI pins, and set the backend `TAYANCH_REQUIRE_APP_SIGNATURE=true`.
 
-No DTO, repository, view-model, or UI code changes — only the engine flag.
+No DTO, repository, view-model, or UI code changes — only the build flag.
 
 > Mock-data tuning: focus/quiz/battle timers are scaled down for demoing
 > (`DEMO_MS_PER_MINUTE` in `ContentScreen`, `duration_sec` in `MockData`).
@@ -182,12 +240,12 @@ release. Items are ordered by severity.
 | 3 | **Release signing key** | `app/build.gradle.kts` has **no `signingConfig`** → release is signed with the **debug key** | A real upload/release keystore + `signingConfig`. Store the `.jks` and passwords outside VCS (e.g. `keystore.properties`, gitignored). |
 | 4 | **Backend host / base URL** | `app/build.gradle.kts` → `PIN_HOST` & release `API_BASE_URL` = `api.tayanch.uz`; debug `API_BASE_URL` = `http://10.0.2.2:8000`; `network_security_config.xml` domain `api.tayanch.uz` | Your real API host. `PIN_HOST` **must** equal the host whose cert you pinned in #1. |
 | 5 | **Endpoint XOR key** (Pillar 12) | `app/src/main/cpp/secrets.cpp` → `XOR[]` table masks `Tayanch`; fallback literal `"Tayanch"` in `ApiRoutes.kt` | A random key. Regenerate the `XOR[]` table **and** re-encode every route byte array in `ApiRoutes.kt` with the new key (see below). Replace/remove the `"Tayanch"` JVM fallback. |
-| 6 | **Agora video (mock-interview room)** | Client `InterviewScreen` is **layout-only — no Agora SDK, no keys**; backend `TAYANCH_AGORA_APP_ID` / `TAYANCH_AGORA_APP_CERTIFICATE` are blank → **dev fallback tokens** | Add the Agora SDK + your real **App ID** to the client and set the two backend Agora env vars so it issues real RTC tokens. |
+| 6 | **Agora video (mock-interview room)** | The app contains the Agora SDK but no keys; backend `TAYANCH_AGORA_APP_ID` / `TAYANCH_AGORA_APP_CERTIFICATE` are blank → **dev fallback tokens**, no real call | Set the two backend env vars. The app gets the App ID and the token from the server. |
 | 7 | **`USE_REAL_BACKEND` flag** | `app/build.gradle.kts` = `false` → the app runs on the **MockEngine** (mock tokens `mock.access.*`, public key `"MOCK-NO-RSA"`, all of `MockData.kt`) | Set `true` for production builds. The mock artifacts are then bypassed entirely. |
 | 8 | **Demo / seed credentials** | Mock auth accepts **any** `+998` number; backend seeds `+998901234567 / Tayanch2026!` and `+998900000000 / Interview2026!` | Remove the seed accounts and rely on real registration; never ship demo passwords. |
 
 **Backend secrets the app depends on** (in `Tayanch/backend/.env`): `TAYANCH_JWT_SECRET`
-(default `change-me-…`) and `TAYANCH_APP_HMAC_SECRET` (must equal the NDK secret in #2).
+(a dev value by default) and `TAYANCH_APP_HMAC_SECRET` (must equal the NDK secret in #2).
 The RSA transit keypair (Pillar 7) is auto-generated to `backend/rsa_private_key.pem`
 (gitignored) — fine to leave, but back it up so the `key_id` stays stable.
 
