@@ -69,6 +69,18 @@ data class QuizSubmitRequest(
     val input_answer: String? = null,
 )
 
+/** A test, deck or battle that ended early. [id] is made once, so a resent report counts once. */
+@Serializable
+data class TestEndRequest(
+    val id: String,
+    val place: String,
+    val reason: String,
+    val question_ids: List<String> = emptyList(),
+)
+
+@Serializable
+data class TestEndResponse(val xp_lost: Int, val new_total_xp: Int)
+
 /** Server grades and returns the verdict — the only place correctness lives. */
 @Serializable
 data class QuizGradeResponse(
@@ -78,4 +90,6 @@ data class QuizGradeResponse(
     val explanation: String,
     val xp_earned: Int,
     val new_total_xp: Int,
+    /** The answer reached the server after the question's time, so it earned nothing. */
+    val timed_out: Boolean = false,
 )

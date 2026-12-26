@@ -48,13 +48,13 @@ data class PublicKeyResponse(
     val alg: String = "rsa-oaep-sha256",
 )
 
-/** Pillar 24 — asks the server to SMS a one-time code (registration or password reset). */
+/** Pillar 24 — asks the server to send a one-time code (registration or password reset). */
 @Serializable
 data class PhoneRequest(
     val phone_number: String,
 )
 
-/** Pillar 24 — step 2: the SMS code plus the new (RSA-sealed) password. */
+/** Pillar 24 — step 2: the code plus the new (RSA-sealed) password. */
 @Serializable
 data class PasswordResetConfirm(
     val phone_number: String,

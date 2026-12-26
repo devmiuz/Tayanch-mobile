@@ -58,6 +58,8 @@ import uz.tayanch.app.data.dto.RefreshRequest
 import uz.tayanch.app.data.dto.RegisterRequest
 import uz.tayanch.app.data.dto.RoadmapResponse
 import uz.tayanch.app.data.dto.SimpleStatusResponse
+import uz.tayanch.app.data.dto.TestEndRequest
+import uz.tayanch.app.data.dto.TestEndResponse
 import uz.tayanch.app.data.dto.UserProfileDto
 import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.dto.VacancyListResponse
@@ -201,6 +203,10 @@ class TayanchRepository(
             parameter("input", submit.input_answer ?: "")
         }.okBody()
 
+    /** Pillar 9 — the test was broken off; the server closes it and takes the XP. */
+    suspend fun endTest(end: TestEndRequest): TestEndResponse =
+        client.post(ApiRoutes.quizEnd) { setBody(end) }.okBody()
+
     suspend fun submitAssignment(req: AssignmentSubmitRequest): SimpleStatusResponse =
         client.post(ApiRoutes.assignmentSubmit) { setBody(req) }.okBody()
 
@@ -227,7 +233,7 @@ class TayanchRepository(
     suspend fun applyVacancy(id: String): SimpleStatusResponse =
         client.post(ApiRoutes.vacancyApply) { setBody(mapOf("vacancy_id" to id)) }.okBody()
 
-    // ------------------- Pillar 24: password reset by SMS -------------------
+    // ------------------- Pillar 24: password reset by code -------------------
 
     suspend fun requestPasswordReset(phone: String): SimpleStatusResponse =
         client.post(ApiRoutes.passwordResetRequest) { withoutSession(); setBody(PhoneRequest(phone)) }.okBody()

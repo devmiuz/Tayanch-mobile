@@ -3,6 +3,7 @@ package uz.tayanch.app
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -14,13 +15,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import uz.tayanch.app.core.LocaleUtil
+import uz.tayanch.app.data.AnswerSender
+import uz.tayanch.app.data.TestEndSender
+import uz.tayanch.app.data.security.CopyDetector
 import uz.tayanch.app.data.security.RootDetector
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
 import uz.tayanch.app.ui.components.OfflineAware
 import uz.tayanch.app.ui.navigation.Routes
 import uz.tayanch.app.ui.navigation.TayanchNavGraph
-import uz.tayanch.app.ui.security.RootBlockedScreen
+import uz.tayanch.app.ui.security.BlockedScreen
+import uz.tayanch.app.ui.exam.ExamWatch
 import uz.tayanch.app.ui.theme.TayanchTheme
 
 /**
@@ -33,9 +38,17 @@ class MainActivity : FragmentActivity() {
 
     private val store: SecureSessionStore by inject()
     private val sessions: SessionManager by inject()
+    private val answers: AnswerSender by inject()
+    private val testEnds: TestEndSender by inject()
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleUtil.wrap(newBase))
+    }
+
+    /** Pillar 9 — each touch tells whether another app's window covers part of ours. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        ExamWatch.onTouch(event)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +74,13 @@ class MainActivity : FragmentActivity() {
         // and FLAG_SECURE guarantees, so block the app entirely (release builds only;
         // RootDetector returns false in debug). Terminal — no further UI is wired.
         if (RootDetector.isCompromised(this)) {
-            setContent { TayanchTheme { RootBlockedScreen() } }
+            setContent { TayanchTheme { BlockedScreen(R.string.root_blocked_title, R.string.root_blocked_body) } }
+            return
+        }
+
+        // Pillar 25 — Secure Folder, Dual Messenger, Parallel Space... run a second copy.
+        CopyDetector.find(this)?.let { copy ->
+            setContent { TayanchTheme { BlockedScreen(R.string.copy_blocked_title, copy.text) } }
             return
         }
 
@@ -83,6 +102,11 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             }
+        }
+
+        if (store.isLoggedIn) {
+            answers.resume()
+            testEnds.resume()
         }
 
         val start = when {

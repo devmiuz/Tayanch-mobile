@@ -53,6 +53,7 @@ object ApiRoutes {
     val resumeInfo: String get() = decode(RESUME_INFO)
     val registerCode: String get() = decode(REGISTER_CODE)
     val quizReport: String get() = decode(QUIZ_REPORT)
+    val quizEnd: String get() = decode(QUIZ_END)
     val logins: String get() = decode(LOGINS)
     val alerts: String get() = decode(ALERTS)
     val alert: String get() = decode(ALERT)
@@ -67,6 +68,7 @@ object ApiRoutes {
     private val ALERTS: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 24, 13, 11, 17, 28, 39)
     private val ALERT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 24, 13, 11, 17, 28, 39, 78)
 
+    private val QUIZ_END: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 37, 20, 16, 27, 65, 6, 6, 48)
     private val LOGOUT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 15, 7, 51, 14, 12, 21)
     private val READING_SESSION: ByteArray = byteArrayOf(123, 18, 28, 18, 29, 10, 7, 58)
 
@@ -96,7 +98,7 @@ object ApiRoutes {
     private val ARENA_SOCKET: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 19, 28, 15, 15, 76, 31, 39)
     private val ARENA_DECK: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 19, 28, 15, 15, 76, 12, 49, 2, 18)
 
-    // Pillar 24 — password reset by SMS code; Pillar 22 — encrypted PDF resume.
+    // Pillar 24 — password reset by code; Pillar 22 — encrypted PDF resume.
     private val PASSWORD_RESET_REQUEST: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 19, 9, 39, 18, 14, 14, 28, 7, 69, 38, 4, 10, 4, 26, 76, 26, 49, 16, 12, 4, 29, 23)
     private val PASSWORD_RESET_CONFIRM: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 19, 9, 39, 18, 14, 14, 28, 7, 69, 38, 4, 10, 4, 26, 76, 11, 59, 15, 31, 8, 28, 14)
     private val RESUME: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 11, 4, 29, 22, 5, 49)

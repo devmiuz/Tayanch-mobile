@@ -23,6 +23,10 @@
     <string name="error_auth_failed">Kirishda xatolik</string>
     <string name="error_password_breached">Bu parol ma\'lumotlar sizib chiqishida topilgan, boshqasini tanlang</string>
     <string name="error_session_replaced">Sessiya boshqa qurilmada ochildi. Qaytadan kiring.</string>
+    <string name="copy_blocked_title">Ilova nusxasi ishlamaydi</string>
+    <string name="copy_blocked_profile">Siz ilovaning ikkinchi nusxasini ochdingiz. U Secure Folder, Dual Messenger, ish profili yoki shaxsiy maydonda joylashgan. Tayanch faqat telefonning asosiy profilida ishlaydi: bu nusxani o\'chirib, asosiy ilovani oching.</string>
+    <string name="copy_blocked_host">Tayanch klonlovchi ilova ichida ochildi. Bunday ilovalar parol va ma\'lumotlaringizni ko\'ra oladi. Bu nusxani o\'chirib, telefonga o\'rnatilgan asosiy ilovani oching.</string>
+    <string name="copy_blocked_renamed">Bu Tayanchning rasmiy ilovasi emas, uning o\'zgartirilgan nusxasi. Uni o\'chirib, rasmiy ilovani o\'rnating.</string>
     <string name="root_blocked_title">Qurilma xavfsiz emas</string>
     <string name="root_blocked_body">Ilova root qilingan yoki o\'zgartirilgan qurilmada ishlay olmaydi. Ma\'lumotlaringiz xavfsizligini ta\'minlash uchun oddiy qurilmadan foydalaning.</string>
     <string name="pw_strength_label">Mustahkamlik: %1$s</string>
@@ -136,6 +140,28 @@
     <string name="xp_plus">+%1$d XP</string>
     <string name="btn_back_roadmap">O\'quv yo\'liga qaytish</string>
 
+    <!-- Rules of a test -->
+    <string name="exam_rules_title">Boshlashdan oldin</string>
+    <string name="exam_rule_leave">Tugatmaguningizcha ilovadan chiqmang, bildirishnomalar panelini ochmang, ekranni o\'chirmang va bo\'lmang.</string>
+    <string name="exam_rule_call">Qo\'ng\'iroqqa javob bermang, suzuvchi oynalarni (masalan, PiP) yopib qo\'ying. Telefon jiringlashining o\'zi qoidabuzarlik emas.</string>
+    <string name="exam_rule_end">Qoida buzilsa, sinov shu zahoti yakunlanadi va undan 0 XP beriladi. Oldin to\'plagan XP ingizga tegilmaydi.</string>
+    <string name="exam_rule_pin">Android ilovani ekranga qadashga ruxsat so\'raydi, sinov faqat shundan keyin boshlanadi. Qadash bildirishnomalar va suzuvchi oynalarni to\'sadi, sinov tugagach o\'zi bekor bo\'ladi.</string>
+    <string name="exam_start">Boshlash</string>
+    <string name="exam_later">Keyinroq</string>
+    <string name="exam_cannot_start">Hozir boshlab bo\'lmaydi: %1$s. Buni tugatib, qayta urining.</string>
+    <string name="exam_ended_title">Sinov yakunlandi</string>
+    <string name="exam_ended_reason">Sabab: %1$s.</string>
+    <string name="exam_ended_xp">Bu sinov uchun 0 XP. Oldin to\'plagan XP ingiz saqlanib qoldi.</string>
+    <string name="exam_quit_title">Testdan chiqasizmi?</string>
+    <string name="exam_quit_body">To\'plangan XP saqlanadi, qolgan savollar esa 0 XP bilan yopiladi.</string>
+    <string name="exam_quit_stay">Davom etish</string>
+    <string name="breach_left_app">ilovadan chiqildi</string>
+    <string name="breach_panel">bildirishnomalar paneli yoki boshqa oyna ochildi</string>
+    <string name="breach_call">telefonda gaplashilyapti</string>
+    <string name="breach_split_screen">ekran bo\'lingan</string>
+    <string name="breach_overlay">ilova ustida boshqa ilova oynasi turibdi</string>
+    <string name="breach_unpinned">ekrandagi qadash bekor qilindi</string>
+
     <!-- Quiz -->
     <string name="quiz_security_note">Javoblar serverda baholanadi (ilova javob kalitini saqlamaydi) · skrinshotlar bloklangan</string>
     <string name="btn_submit_answer">Javobni yuborish</string>
@@ -147,8 +173,9 @@
     <string name="quiz_injection_warning">Inyeksiya andozasi aniqlandi — server parametrlangan so\'rovlardan foydalanadi, shuning uchun bu oddiy matn sifatida qaraladi.</string>
     <string name="quiz_correct">To\'g\'ri! +%1$d XP</string>
     <string name="quiz_incorrect">Unchalik emas</string>
-    <string name="quiz_saved_offline">Oflayn saqlandi — internet qaytganda sinxronlanadi</string>
-    <string name="quiz_voided">Savol bekor qilindi — ilovadan chiqdingiz (anti-chit)</string>
+    <string name="quiz_waiting_network">Serverga ulanib bo\'lmayapti. Javobingiz aloqa qaytishi bilan yuboriladi, savol vaqti ichida yetib borsa ball hisoblanadi. Sahifadan chiqsangiz ham u saqlanadi.</string>
+    <string name="quiz_waiting_late">Savol vaqti tugadi, aloqa hali yo\'q. Javobingiz baribir yuboriladi, lekin endi unga ball berilmasligi mumkin.</string>
+    <string name="quiz_timed_out">Vaqt tugadi — ball berilmadi</string>
     <string name="report_title">Bu savol haqida shikoyat</string>
     <string name="report_body">Nima noto\'g\'ri ekanini tanlang.</string>
     <string name="report_flag_wrong_key">Noto\'g\'ri javob kaliti</string>
@@ -158,7 +185,6 @@
     <string name="report_sent">Shikoyat yuborildi. Rahmat!</string>
     <string name="quiz_complete">Test yakunlandi</string>
     <string name="quiz_score">Natija: %1$d/%2$d</string>
-    <string name="quiz_pending_sync">%1$d ta javob sinxronlanishni kutmoqda</string>
     <string name="btn_done">Tayyor</string>
 
     <!-- Battle -->
@@ -234,12 +260,12 @@
     <!-- OTP / password reset -->
     <string name="forgot_password">Parolni unutdingizmi?</string>
     <string name="otp_title">Parolni tiklash</string>
-    <string name="otp_subtitle">Telefon raqamingizga tasdiqlash kodini yuboramiz.</string>
+    <string name="otp_subtitle">Tasdiqlash kodi shu raqamdagi Telegramga keladi. Raqamda Telegram bo\'lishi kerak.</string>
     <string name="otp_send_code">Kod yuborish</string>
     <string name="otp_code">Tasdiqlash kodi (OTP)</string>
     <string name="otp_new_password">Yangi parol</string>
     <string name="otp_reset">Parolni yangilash</string>
-    <string name="otp_sent">Kod %1$s raqamiga yuborildi</string>
+    <string name="otp_sent">Kod %1$s raqamidagi Telegramga yuborildi. Telegramda «Verification Codes» chatini oching.</string>
     <string name="otp_done">Parol yangilandi ✓</string>
     <string name="otp_resend">Kodni qayta yuborish</string>
     <string name="otp_resend_in">Qayta yuborish %1$d soniyadan keyin</string>
@@ -290,14 +316,14 @@
     <string name="biometric_subtitle">Davom etish uchun o\'zingizni tasdiqlang</string>
     <string name="biometric_negative">Parol bilan kirish</string>
     <string name="cd_copy">Nusxalash</string>
-    <string name="btn_get_code">SMS kod olish</string>
+    <string name="btn_get_code">Telegram orqali kod olish</string>
     <string name="signins_title">Kirishlar tarixi</string>
     <string name="signins_hint">Oxirgi 10 ta hodisa. Notanish qurilmani ko\'rsangiz, parolni almashtiring.</string>
     <string name="signins_this_device">Shu qurilma</string>
     <string name="signins_ok">Tizimga kirildi</string>
     <string name="signins_failed">Noto\'g\'ri parol kiritildi</string>
     <string name="signins_registered">Ro\'yxatdan o\'tildi</string>
-    <string name="signins_code">SMS kod so\'raldi</string>
+    <string name="signins_code">Tasdiqlash kodi so\'raldi</string>
     <string name="signins_reset">Parol yangilandi</string>
     <string name="alert_device_title">Yangi qurilmadan kirildi</string>
     <string name="alert_device_body">Hisobingizga shu qurilmadan kirilgan. Bu siz edingizmi? Siz bo\'lmasangiz, parolni hoziroq yangilaysiz.</string>

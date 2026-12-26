@@ -22,7 +22,7 @@ data class AuthState(
     val fullName: String = "",
     val age: String = "",
     val password: String = "",
-    /** Registration, step 2: the SMS is on its way and the code can be typed in. */
+    /** Registration, step 2: the code is on its way to Telegram and the code can be typed in. */
     val codeSent: Boolean = false,
     val code: String = "",
     val resendIn: Int = 0,
@@ -90,7 +90,7 @@ class AuthViewModel(
         reduce { copy(loading = true, error = null) }
         viewModelScope.launch {
             runCatching {
-                // Pillar 21 — checked before an SMS is spent (server re-checks authoritatively).
+                // Pillar 21 — checked before a code is spent (server re-checks authoritatively).
                 if (BreachCheck.isBreached(s.password)) throw IllegalStateException(res.string(R.string.error_password_breached))
                 repo.requestRegisterCode(s.phone)
             }.fold(

@@ -9,6 +9,9 @@ import uz.tayanch.app.data.dto.FlashcardDto
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.exam.Breach
+import uz.tayanch.app.ui.exam.ExamPlace
+import uz.tayanch.app.ui.exam.ExamReporter
 import uz.tayanch.app.ui.mvi.MviViewModel
 
 data class FlashcardState(
@@ -20,9 +23,12 @@ data class FlashcardState(
     val rewardXp: Int = 0,
     val tooFastStrikes: Int = 0,
     val frozen: Boolean = false,
+    val ended: Breach? = null,
 ) {
     val card: FlashcardDto? get() = queue.firstOrNull()?.let(deck::getOrNull)
     val isComplete: Boolean get() = deck.isNotEmpty() && queue.isEmpty()
+    /** A card is open: leaving the app now breaks the deck off. */
+    val running: Boolean get() = card != null && !frozen && ended == null
 }
 
 sealed interface FlashcardIntent {
@@ -30,12 +36,14 @@ sealed interface FlashcardIntent {
     data object Flip : FlashcardIntent
     data class Answer(val known: Boolean) : FlashcardIntent
     data object RestartDeck : FlashcardIntent
+    data class Broken(val breach: Breach) : FlashcardIntent
 }
 
 class FlashcardViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
     private val completion: CompletionStore,
+    private val exam: ExamReporter,
 ) : MviViewModel<FlashcardState, FlashcardIntent, Nothing>(FlashcardState()) {
 
     private var contentId: String? = null
@@ -46,6 +54,7 @@ class FlashcardViewModel(
             is FlashcardIntent.Load -> load(intent.contentId)
             FlashcardIntent.Flip -> reduce { copy(flipped = !flipped) }
             is FlashcardIntent.Answer -> answer(intent.known)
+            is FlashcardIntent.Broken -> onBreach(intent.breach)
             FlashcardIntent.RestartDeck -> showCard { copy(frozen = false, tooFastStrikes = 0, queue = deck.indices.toList()) }
         }
     }
@@ -69,6 +78,13 @@ class FlashcardViewModel(
                 onFailure = { e -> reduce { copy(load = UiState.Error(res.error(e, R.string.error_load_deck))) } },
             )
         }
+    }
+
+    /** Pillar 9 — the deck does not count as learned. */
+    private fun onBreach(breach: Breach) {
+        if (!current.running) return
+        reduce { copy(ended = breach) }
+        exam.broken(ExamPlace.FLASHCARDS, breach)
     }
 
     /** Any change that brings up a new card: it starts face down with a fresh clock. */

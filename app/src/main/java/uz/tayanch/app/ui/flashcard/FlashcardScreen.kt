@@ -46,6 +46,9 @@ import uz.tayanch.app.data.dto.FlashcardDto
 import uz.tayanch.app.ui.components.CodeBlock
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.exam.ExamEnded
+import uz.tayanch.app.ui.exam.ExamGate
+import uz.tayanch.app.ui.exam.ExamGuard
 import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.theme.TayanchControl
@@ -57,9 +60,17 @@ fun FlashcardScreen(
     onFinish: () -> Unit,
     vm: FlashcardViewModel = koinViewModel(),
 ) {
+    ExamGate(onBack = onFinish) { Flashcards(contentId, onFinish, vm) }
+}
+
+@Composable
+private fun Flashcards(contentId: String, onFinish: () -> Unit, vm: FlashcardViewModel) {
     val state = vm.collectState()
     val load = { vm.onIntent(FlashcardIntent.Load(contentId)) }
     LaunchedEffect(contentId) { load() }
+    ExamGuard(active = state.running) { vm.onIntent(FlashcardIntent.Broken(it)) }
+
+    state.ended?.let { return ExamEnded(it, onFinish) }
     StateContent(state.load, onRetry = load, longWaitText = stringResource(R.string.ai_writing_topic)) {
         if (state.isComplete) DeckCleared(state.rewardXp, onFinish)
         else FlashcardDeck(state, vm::onIntent, onBack = onFinish)

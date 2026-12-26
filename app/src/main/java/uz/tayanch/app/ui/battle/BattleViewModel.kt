@@ -15,6 +15,9 @@ import uz.tayanch.app.data.arena.ArenaEvent.Winner
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.exam.Breach
+import uz.tayanch.app.ui.exam.ExamPlace
+import uz.tayanch.app.ui.exam.ExamReporter
 import uz.tayanch.app.ui.mvi.MviViewModel
 import uz.tayanch.app.ui.mvi.countdown
 
@@ -35,6 +38,7 @@ data class BattleState(
     val lastOppCorrect: Boolean = false,
     val winner: Winner? = null,
     val resultDetail: String = "",
+    val ended: Breach? = null,
 ) {
     val isComplete: Boolean get() = winner != null
 }
@@ -44,7 +48,7 @@ sealed interface BattleIntent {
     data object Search : BattleIntent
     data class Choose(val optionId: String) : BattleIntent
     data object Submit : BattleIntent
-    data object Backgrounded : BattleIntent
+    data class Broken(val breach: Breach) : BattleIntent
 }
 
 /**
@@ -55,6 +59,7 @@ sealed interface BattleIntent {
 class BattleViewModel(
     private val arena: Arena,
     private val res: ResourceProvider,
+    private val exam: ExamReporter,
 ) : MviViewModel<BattleState, BattleIntent, Nothing>(BattleState()) {
 
     private var answers = Channel<ArenaAnswer>(Channel.UNLIMITED)
@@ -66,12 +71,12 @@ class BattleViewModel(
             BattleIntent.Search -> search()
             is BattleIntent.Choose -> reduce { if (inResult || answered) this else copy(selected = intent.optionId) }
             BattleIntent.Submit -> current.selected?.let(::send)
-            BattleIntent.Backgrounded -> giveUp()
+            is BattleIntent.Broken -> onBreach(intent.breach)
         }
     }
 
     private fun search() {
-        if (battle?.isActive == true || current.isComplete) return
+        if (battle?.isActive == true || current.isComplete || current.ended != null) return
         reduce { BattleState() }
         answers = Channel(Channel.UNLIMITED)
         battle = viewModelScope.launch {
@@ -155,17 +160,14 @@ class BattleViewModel(
     }
 
     /**
-     * Pillar 9 — lifecycle anti-cheat. Leaving the app mid-round (to look up the
-     * answer) gives the round up; leaving while still searching stops the search, so
-     * nobody is paired with a player who is not there.
+     * Pillar 9 — leaving the app, taking a call... during a battle gives it up: the
+     * opponent wins. While still searching it only stops the search, so nobody is paired with a player who is not there.
      */
-    private fun giveUp() {
-        if (current.question != null) {
-            reduce { copy(selected = selected.takeIf { answered }) }
-            send(null)
-        } else if (battle?.isActive == true) {
-            battle?.cancel()
-            fail(R.string.battle_search_stopped)
-        }
+    private fun onBreach(breach: Breach) {
+        if (current.isComplete || current.ended != null || battle?.isActive != true) return
+        battle?.cancel()
+        if (current.question == null) return fail(R.string.battle_search_stopped)
+        reduce { copy(ended = breach) }
+        exam.broken(ExamPlace.ARENA, breach)
     }
 }

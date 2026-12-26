@@ -8,7 +8,7 @@ import uz.tayanch.app.data.OfflineCache
 import uz.tayanch.app.data.dto.InterestDto
 
 /**
- * Pillar 1 — Secure token storage. Access/refresh/session tokens are encrypted
+ * Pillar 8 — Secure token storage. Access/refresh/session tokens are encrypted
  * with a Keystore-held key ([KeystoreCrypto]) before they touch disk, so the
  * on-disk SharedPreferences file holds only ciphertext.
  */

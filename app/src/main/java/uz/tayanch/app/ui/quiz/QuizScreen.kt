@@ -1,5 +1,6 @@
 package uz.tayanch.app.ui.quiz
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,8 +47,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.QuestionType
@@ -56,6 +55,13 @@ import uz.tayanch.app.data.security.InputSanitizer
 import uz.tayanch.app.ui.components.CodeBlock
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
+import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.exam.ExamEnded
+import uz.tayanch.app.ui.exam.ExamGate
+import uz.tayanch.app.ui.exam.ExamGuard
+import uz.tayanch.app.ui.exam.ExamWindow
+import uz.tayanch.app.ui.exam.QuitTestDialog
+import uz.tayanch.app.ui.mvi.CollectEffects
 import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.security.SecureScreenEffect
@@ -71,18 +77,27 @@ fun QuizScreen(
 ) {
     // Pillar 2 + 20: block screenshots and overlay/auto-clicker attacks here.
     SecureScreenEffect()
+    ExamGate(onBack = onFinish) { QuizTest(contentId, onFinish, vm) }
+}
+
+@Composable
+private fun QuizTest(contentId: String, onFinish: () -> Unit, vm: QuizViewModel) {
     val state = vm.collectState()
     val load = { vm.onIntent(QuizIntent.Load(contentId)) }
     LaunchedEffect(contentId) { load() }
+    vm.CollectEffects { if (it == QuizEffect.Closed) onFinish() }
 
-    // Pillar 9 — leaving the app mid-question voids it (anti-cheat).
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onIntent(QuizIntent.Backgrounded) }
+    // Without a question on the screen (no connection) the user may open the settings.
+    ExamGuard(active = state.running && state.load !is UiState.Error) { vm.onIntent(QuizIntent.Broken(it)) }
+    BackHandler(enabled = state.running) { vm.onIntent(QuizIntent.Back) }
 
+    state.ended?.let { return ExamEnded(it, onFinish) }
     StateContent(state.load, onRetry = load, longWaitText = stringResource(R.string.ai_writing_topic)) {
         if (state.isComplete) QuizComplete(state, onFinish)
-        else QuizQuestionContent(state, vm::onIntent, onBack = onFinish)
+        else QuizQuestionContent(state, vm::onIntent, onBack = { vm.onIntent(QuizIntent.Back) })
     }
     state.report?.let { ReportSheet(it, vm::onIntent) }
+    if (state.askQuit) QuitTestDialog(onQuit = { vm.onIntent(QuizIntent.Quit) }, onStay = { vm.onIntent(QuizIntent.Stay) })
 }
 
 @Composable
@@ -128,13 +143,19 @@ private fun QuizQuestionContent(
             Spacer(Modifier.height(16.dp))
 
             when (question.type) {
-                QuestionType.INPUT -> InputAnswer(state.inputAnswer, reviewing != null) { onIntent(QuizIntent.Input(it)) }
+                QuestionType.INPUT -> InputAnswer(state.inputAnswer, reviewing != null || state.grading) { onIntent(QuizIntent.Input(it)) }
                 else -> OptionList(question, state.selectedOptions, reviewing) { onIntent(QuizIntent.ToggleOption(it)) }
             }
 
             if (reviewing != null) {
                 Spacer(Modifier.height(16.dp))
                 ReviewBanner(reviewing)
+            } else if (state.waitingForNetwork) {
+                Spacer(Modifier.height(16.dp))
+                Banner(
+                    stringResource(if (state.remaining > 0) R.string.quiz_waiting_network else R.string.quiz_waiting_late),
+                    MaterialTheme.colorScheme.tertiary,
+                )
             }
         }
 
@@ -226,17 +247,22 @@ private fun InputAnswer(inputAnswer: String, reviewing: Boolean, onSetInput: (St
 private fun ReviewBanner(reviewing: QuizPhase.Reviewing) {
     val grade = reviewing.grade
     val (label, color) = when {
-        reviewing.voided -> stringResource(R.string.quiz_voided) to MaterialTheme.colorScheme.error
-        reviewing.savedOffline -> stringResource(R.string.quiz_saved_offline) to MaterialTheme.colorScheme.tertiary
+        reviewing.error != null -> reviewing.error to MaterialTheme.colorScheme.error
+        grade?.timed_out == true -> stringResource(R.string.quiz_timed_out) to MaterialTheme.colorScheme.error
         grade?.is_correct == true -> stringResource(R.string.quiz_correct, grade.xp_earned) to SuccessGreen
         else -> stringResource(R.string.quiz_incorrect) to MaterialTheme.colorScheme.error
     }
+    Banner(label, color, grade?.explanation)
+}
+
+@Composable
+private fun Banner(label: String, color: Color, body: String? = null) {
     Surface(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(10.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(label, color = color, fontWeight = FontWeight.Bold)
-            if (grade != null) {
+            if (body != null) {
                 Spacer(Modifier.height(4.dp))
-                Text(grade.explanation, style = MaterialTheme.typography.bodyMedium)
+                Text(body, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -247,6 +273,7 @@ private fun ReviewBanner(reviewing: QuizPhase.Reviewing) {
 private fun ReportSheet(step: ReportStep, onIntent: (QuizIntent) -> Unit) {
     val close = { onIntent(QuizIntent.CloseReport) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState()) {
+        ExamWindow()
         ReportForm(step, onSend = { onIntent(QuizIntent.SendReport(it)) }, onClose = close)
     }
 }
@@ -303,10 +330,6 @@ private fun QuizComplete(state: QuizState, onFinish: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.quiz_score, state.correctCount, state.total), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.xp_plus, state.totalXpEarned), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        if (state.pendingSyncCount > 0) {
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.quiz_pending_sync, state.pendingSyncCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-        }
         Spacer(Modifier.height(24.dp))
         Button(shape = TayanchControl.Shape, onClick = onFinish, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.btn_done)) }
     }

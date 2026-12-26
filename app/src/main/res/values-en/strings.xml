@@ -21,6 +21,10 @@
     <string name="error_auth_failed">Authentication failed</string>
     <string name="error_password_breached">This password appears in a known data breach — choose another</string>
     <string name="error_session_replaced">Your session was opened on another device. Please sign in again.</string>
+    <string name="copy_blocked_title">This copy does not run</string>
+    <string name="copy_blocked_profile">You opened a second copy of the app, kept in Secure Folder, Dual Messenger, a work profile or a private space. Tayanch runs only in the main profile of the phone: remove this copy and open the main app.</string>
+    <string name="copy_blocked_host">Tayanch was opened inside an app cloner. Such apps can see your password and data. Remove this copy and open the app installed on the phone.</string>
+    <string name="copy_blocked_renamed">This is not the official Tayanch app but a changed copy. Remove it and install the official one.</string>
     <string name="root_blocked_title">Device not secure</string>
     <string name="root_blocked_body">This app can\'t run on a rooted or tampered device. To keep your data safe, please use a standard device.</string>
     <string name="pw_strength_label">Strength: %1$s</string>
@@ -127,6 +131,28 @@
     <string name="xp_plus">+%1$d XP</string>
     <string name="btn_back_roadmap">Back to roadmap</string>
 
+    <!-- Rules of a test -->
+    <string name="exam_rules_title">Before you start</string>
+    <string name="exam_rule_leave">Until you finish, do not leave the app, open the notification panel, turn the screen off or split it.</string>
+    <string name="exam_rule_call">Do not answer calls, and close floating windows such as picture-in-picture. A ringing phone alone breaks no rule.</string>
+    <string name="exam_rule_end">Breaking a rule ends the test at once with 0 XP. The XP you earned before it stays.</string>
+    <string name="exam_rule_pin">Android will ask to pin the app; the test starts only then. Pinning holds back notifications and floating windows and ends with the test.</string>
+    <string name="exam_start">Start</string>
+    <string name="exam_later">Later</string>
+    <string name="exam_cannot_start">Cannot start now: %1$s. Finish that and try again.</string>
+    <string name="exam_ended_title">The test is over</string>
+    <string name="exam_ended_reason">Reason: %1$s.</string>
+    <string name="exam_ended_xp">0 XP for this test. The XP you earned before it stays.</string>
+    <string name="exam_quit_title">Leave the test?</string>
+    <string name="exam_quit_body">The XP you earned stays; the remaining questions are closed with 0 XP.</string>
+    <string name="exam_quit_stay">Continue</string>
+    <string name="breach_left_app">the app was left</string>
+    <string name="breach_panel">the notification panel or another window was opened</string>
+    <string name="breach_call">you are on a call</string>
+    <string name="breach_split_screen">the screen is split</string>
+    <string name="breach_overlay">another app\'s window lies over this one</string>
+    <string name="breach_unpinned">the app was unpinned</string>
+
     <string name="quiz_security_note">Answers graded on the server (the app never holds the key) · screenshots blocked</string>
     <string name="btn_submit_answer">Submit answer</string>
     <string name="btn_report">Report</string>
@@ -137,8 +163,9 @@
     <string name="quiz_injection_warning">Injection pattern detected — the server uses parameterized queries, so this is treated as literal text.</string>
     <string name="quiz_correct">Correct! +%1$d XP</string>
     <string name="quiz_incorrect">Not quite</string>
-    <string name="quiz_saved_offline">Saved offline — will sync when back online</string>
-    <string name="quiz_voided">Question voided — you left the app (anti-cheat)</string>
+    <string name="quiz_waiting_network">The server cannot be reached. Your answer is sent as soon as the connection is back and counts if it arrives in time. It is kept even if you leave this page.</string>
+    <string name="quiz_waiting_late">Time is up and there is still no connection. Your answer will be sent, but it may earn no points now.</string>
+    <string name="quiz_timed_out">Time is up — no points</string>
     <string name="report_title">Report this question</string>
     <string name="report_body">Choose what is wrong.</string>
     <string name="report_flag_wrong_key">Incorrect answer key</string>
@@ -148,7 +175,6 @@
     <string name="report_sent">Report sent. Thank you!</string>
     <string name="quiz_complete">Quiz complete</string>
     <string name="quiz_score">Score: %1$d/%2$d</string>
-    <string name="quiz_pending_sync">%1$d answer(s) queued to sync</string>
     <string name="btn_done">Done</string>
 
     <string name="battle_searching">Finding an opponent…</string>
@@ -218,12 +244,12 @@
 
     <string name="forgot_password">Forgot password?</string>
     <string name="otp_title">Reset password</string>
-    <string name="otp_subtitle">We\'ll send a verification code to your phone.</string>
+    <string name="otp_subtitle">The verification code comes to the Telegram account of this number, so the number must have one.</string>
     <string name="otp_send_code">Send code</string>
     <string name="otp_code">Verification code (OTP)</string>
     <string name="otp_new_password">New password</string>
     <string name="otp_reset">Update password</string>
-    <string name="otp_sent">Code sent to %1$s</string>
+    <string name="otp_sent">Code sent to the Telegram account of %1$s. Open the “Verification Codes” chat in Telegram.</string>
     <string name="otp_done">Password updated ✓</string>
     <string name="otp_resend">Resend code</string>
     <string name="otp_resend_in">Resend in %1$d s</string>
@@ -271,14 +297,14 @@
     <string name="biometric_subtitle">Confirm it\'s you to continue</string>
     <string name="biometric_negative">Use password</string>
     <string name="cd_copy">Copy</string>
-    <string name="btn_get_code">Get SMS code</string>
+    <string name="btn_get_code">Get the code in Telegram</string>
     <string name="signins_title">Sign-in history</string>
     <string name="signins_hint">The last 10 events. If you see a device you do not know, change your password.</string>
     <string name="signins_this_device">This device</string>
     <string name="signins_ok">Signed in</string>
     <string name="signins_failed">Wrong password entered</string>
     <string name="signins_registered">Account created</string>
-    <string name="signins_code">SMS code requested</string>
+    <string name="signins_code">Verification code requested</string>
     <string name="signins_reset">Password updated</string>
     <string name="alert_device_title">Sign-in from a new device</string>
     <string name="alert_device_body">This device signed in to your account. Was it you? If not, you will set a new password right away.</string>

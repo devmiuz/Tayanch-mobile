@@ -2,9 +2,8 @@ package uz.tayanch.app.core
 
 import android.content.Context
 import androidx.annotation.StringRes
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
+import java.io.IOException
+import javax.net.ssl.SSLException
 import uz.tayanch.app.R
 
 /**
@@ -21,8 +20,8 @@ class ResourceProvider(private val context: Context) {
      * message, so the raw exception (with the server address) never reaches the UI.
      */
     fun error(e: Throwable, @StringRes fallback: Int): String = when (e) {
-        is ConnectException, is UnknownHostException, is SocketTimeoutException ->
-            string(R.string.offline_title) + ". " + string(R.string.offline_body)
+        is SSLException -> string(fallback)     // not "offline": the certificate was refused
+        is IOException -> string(R.string.offline_title) + ". " + string(R.string.offline_body)
         else -> e.message ?: string(fallback)
     }
 }

@@ -74,7 +74,7 @@ object NetworkModule {
         headersOf("Content-Type" to listOf(ContentType.Application.Json.toString()))
 
     /**
-     * Server-side state authority (Pillar 21): the running XP total lives on the
+     * Server-side state authority (Pillar 9): the running XP total lives on the
      * "server", not the client. The client only submits proof-of-work.
      */
     private var serverTotalXp = 1180
@@ -186,9 +186,9 @@ object NetworkModule {
                     path == ApiRoutes.login ->
                         respond(authJson(onboarded = true), HttpStatusCode.OK, jsonHeaders)
 
-                    // Offline demo: no SMS is sent, any code works except 000000.
+                    // Offline demo: no code is sent, any code works except 000000.
                     path == ApiRoutes.registerCode ->
-                        respond(statusJson("SENT", "Telefon raqamingizga SMS yuborildi"), HttpStatusCode.OK, jsonHeaders)
+                        respond(statusJson("SENT", "Tasdiqlash kodi Telegramga yuborildi"), HttpStatusCode.OK, jsonHeaders)
 
                     path == ApiRoutes.register ->
                         if (String(request.body.toByteArray()).contains("\"000000\"")) respond(detailJson("Kod noto'g'ri"), HttpStatusCode.BadRequest, jsonHeaders)
@@ -252,6 +252,9 @@ object NetworkModule {
                     path == ApiRoutes.arenaFind ->
                         respond(opponentJson(), HttpStatusCode.OK, jsonHeaders)
 
+                    path == ApiRoutes.quizEnd ->        // the demo does not take the XP back
+                        respond("""{"xp_lost":0,"new_total_xp":$serverTotalXp}""", HttpStatusCode.OK, jsonHeaders)
+
                     path == ApiRoutes.assignmentSubmit ->
                         respond(statusJson("PENDING", "Tekshiruv uchun yuborildi"), HttpStatusCode.OK, jsonHeaders)
 
@@ -301,10 +304,10 @@ object NetworkModule {
                         }
                     }
 
-                    // Pillar 24 — offline demo of the SMS reset. No SMS is sent here;
+                    // Pillar 24 — offline demo of the reset. No code is sent here;
                     // any 6-digit code is accepted except 000000 (shows the error path).
                     path == ApiRoutes.passwordResetRequest ->
-                        respond(statusJson("SENT", "Agar raqam ro'yxatdan o'tgan bo'lsa, unga tasdiqlash kodi yuborildi"), HttpStatusCode.OK, jsonHeaders)
+                        respond(statusJson("SENT", "Agar raqam ro'yxatdan o'tgan bo'lsa, unga Telegram orqali tasdiqlash kodi yuborildi"), HttpStatusCode.OK, jsonHeaders)
 
                     path == ApiRoutes.passwordResetConfirm -> {
                         val body = String(request.body.toByteArray())

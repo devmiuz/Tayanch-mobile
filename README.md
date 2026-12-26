@@ -49,7 +49,7 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 Release builds (`assembleRelease`) exercise R8 shrinking + obfuscation.
 
 **First run:** you land on the auth gateway. Register (the password strength meter must
-reach *Good*; any SMS code except `000000` is accepted) or log in with any `+998` phone
+reach *Good*; any code except `000000` is accepted) or log in with any `+998` phone
 (≥12 digits) and any password — the mock backend accepts it and returns tokens.
 
 ## App flow
@@ -104,6 +104,7 @@ and the [Coursera graphic-design roadmap](https://www.coursera.org/resources/gra
 di/            AppModule — the Koin graph
 data/
   Interests.kt    the 4 built-in learning interests (id · name · emoji)
+  Outbox.kt       delivers quiz answers and broken-off tests, also after a restart
   OfflineCache.kt last good server answers, AES-256-GCM encrypted, deleted on sign-out
   arena/          Arena interface · LiveArena (WebSocket) · DemoArena
   interview/      VideoCall (Agora)
@@ -113,15 +114,16 @@ data/
   repository/     TayanchRepository — the one gateway to the network
   security/       KeystoreCrypto · BiometricKey · SecureSessionStore · SessionManager
                   CryptoTransit (RSA) · AppSignature (HMAC) · NativeSecrets (NDK) · DeviceInfo
-                  BreachCheck (HIBP) · InputSanitizer · SecureClock · RootDetector
+                  BreachCheck (HIBP) · InputSanitizer · SecureClock · RootDetector · CopyDetector
 cpp/           secrets.cpp + CMakeLists.txt — NDK secret store (libtayanch_secrets.so)
 ui/
   mvi/         MviViewModel · Countdown
   auth · onboarding · home · jobs · career · battle · interview · content · flashcard
   quiz · profile · resume
+  exam/        rules page, pinning and the watch over quizzes, decks and Arena
   components/  UiState/StateContent · MarkdownText · OfflineBanner · SecurityNote
   navigation/  Routes · MainScaffold · TayanchNavGraph
-  security/    SecureScreenEffect · SignInsScreen · DeviceAlertViewModel · RootBlockedScreen
+  security/    SecureScreenEffect · SignInsScreen · DeviceAlertViewModel · BlockedScreen
 ```
 
 ## Applied security pillars (app + server)
@@ -162,7 +164,7 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 |---|---------|-----|--------|
 | 14 | Argon2id password hashing | — | `security/passwords.py` |
 | 21 | Password strength gate and leaked-password check (HIBP, k-anonymity) | `ui/auth/PasswordStrength`, `data/security/BreachCheck` (preview) | `security/passwords.py`, `security/breach.py` (decides) |
-| 24 | SMS codes for registration and password reset: stored as HMAC, 5 minutes, 5 guesses, 3 sends | `ui/auth/AuthViewModel`, `ui/auth/PasswordResetViewModel` | `security/otp.py`, `routers/auth.py` |
+| 24 | One-time codes through Telegram Gateway for registration and password reset: stored as HMAC, 5 minutes, 5 guesses, 3 sends | `ui/auth/AuthViewModel`, `ui/auth/PasswordResetViewModel` | `security/otp.py`, `routers/auth.py` |
 | 16 | 15-minute access token + rotating refresh token; reuse ends the session | `data/network/NetworkModule` | `security/jwt_handler.py`, `routers/auth.py` |
 | 15 | One live session per account; signing out also ends it on the server | `data/security/SessionManager`, `data/repository/TayanchRepository` | `security/deps.py`, `routers/auth.py` |
 | 10 | Identity taken from the token, never from the request (IDOR) | `/users/me` routes | `security/deps.py` |
@@ -176,12 +178,13 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 | 3 | Zero-Trust grading: the app sends only the choice, the key never leaves the server | `ui/quiz/QuizViewModel` | `services/grading.py` |
 | 4 | Time measured by the server; the question is revealed when its clock starts | `data/security/SecureClock`, `ui/mvi/Countdown` (display) | `services/grading.py` |
 | 9 | XP, level, weekly XP, badges and ranking calculated by the server | — | `routers/profile.py`, `services/badges.py` |
-| 9 | Leaving the app voids the question or forfeits the battle | `ui/quiz/QuizViewModel`, `ui/battle/BattleViewModel` | — |
+| 9 | Quizzes, card decks and Arena run only with the app pinned: no notification panel, banners, Home, other apps or picture-in-picture | `ui/exam/ExamWatch`, `ui/exam/ExamScreens` | — |
+| 9 | Unpinning, taking a call, leaving the app, turning the screen off, a split screen or a foreign window ends the test at once: it gives 0 XP, earlier XP stays; offline does not avoid it; folding or turning the phone is allowed | `ui/exam/ExamWatch`, `data/Outbox` | `routers/quiz.py` (`/quiz/end`) |
 | 17 | Arena WebSocket: token checked before accepting, origin, signed frames, replay protection; the server runs the battle | `data/arena/LiveArena`, `data/security/AppSignature` | `routers/arena.py`, `services/battle.py`, `security/ws_security.py` |
 | 22 | Proof of presence: focused reading time, distractions, too fast flashcards | `ui/content/ContentViewModel`, `ui/flashcard/FlashcardViewModel` | `routers/roadmap.py` (statistics only, no XP) |
-| 30 | Fraud rules: new device, shared device or IP, password spraying, too fast answers, forked, renamed or copied GitHub project; a person decides | `data/security/DeviceInfo`, `ui/security/DeviceAlertViewModel` | `security/fraud.py`, `services/github.py`, `routers/admin_fraud.py` |
+| 30 | Fraud rules: new device, shared device or IP, password spraying, too fast answers, repeatedly broken tests, forked, renamed or copied GitHub project; a person decides | `data/security/DeviceInfo`, `ui/security/DeviceAlertViewModel` | `security/fraud.py`, `services/github.py`, `routers/admin_fraud.py` |
 | · | Change log: who changed a score, an application or an account, old → new, IP, time | — | `security/audit.py` |
-| 5 | Answers kept when the connection drops — **partial**, see the limits | `ui/quiz/OfflineAnswerQueue` | — |
+| 5 | A quiz answer is kept encrypted and resent until the server takes it, even after the app was closed; the server judges the time, and a repeat gets the first verdict | `data/Outbox` | `services/grading.py` |
 
 ### App and content hardening
 
@@ -195,19 +198,28 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 | 1 | Free text sanitized; the server's check decides | `data/security/InputSanitizer` | `security/sanitizer.py` |
 | 12 | Submitted links shown defanged | `ui/career/CareerScreen` | — |
 | 5 | Files shared through a temporary read-only grant (`FileProvider`) | `ui/home/AssignmentShare` | — |
-| 29 | Rooted device blocked (release builds only) | `data/security/RootDetector`, `ui/security/RootBlockedScreen` | — |
+| 29 | Rooted device blocked (release builds only) | `data/security/RootDetector`, `ui/security/BlockedScreen` | — |
+| 25 | A second copy of the app blocked: Secure Folder, Dual Messenger, work profile, private space, app cloners, renamed APK | `data/security/CopyDetector`, `ui/security/BlockedScreen` | — |
 | · | R8 shrinking and obfuscation | `app/build.gradle.kts`, `proguard-rules.pro` | — |
 
 ### Known limits
 
-- **Offline answers (5):** the queue is kept in memory and nothing sends it yet, so an
-  answer given without a connection is lost. Reading offline does work.
+- **Quiz answers without a connection (5):** one that arrives after the question's time
+  earns nothing, and signing out drops those not sent yet.
 - **Certificate pins (18)** are placeholders, and the **HMAC gate (13)** must be switched
   on with `TAYANCH_REQUIRE_APP_SIGNATURE=true`.
 - **Root detection (29)** is local and can be defeated (Magisk Hide, Zygisk). A hard gate
   needs server-verified Play Integrity.
+- **Copies (25)** are found by the app itself, so a copy whose code was changed to skip the
+  check is not stopped; that also needs Play Integrity. Another Android user on the same
+  phone is a separate person to the app and is allowed.
+- **One-time codes (24)** reach only numbers that have Telegram. If a code cannot be
+  delivered, the user is not told: the server only logs it.
 - **Signing out offline** clears the phone, but the server session lasts until the refresh
   token expires (7 days).
+- **Rules of a test (9)** are noticed by the app, so a modified app could keep silent, and a
+  second phone is invisible to any app. The server's clock and speed rule still apply. A
+  phone that cannot pin apps is only watched, and picture-in-picture is not noticed there.
 - **Copied projects (30):** a thoroughly rewritten copy is not recognised.
 - **Tests:** the server has automated tests; the app has none yet.
 

@@ -37,7 +37,7 @@ sealed interface PasswordResetIntent {
 }
 
 /**
- * Pillar 24 — password reset by SMS one-time code.
+ * Pillar 24 — password reset by a one-time code sent to Telegram.
  *
  * Step 1 asks the server to text a 6-digit code (the server answers the same way
  * whether or not the number is registered). Step 2 sends the code with the new

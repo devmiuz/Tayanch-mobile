@@ -22,7 +22,8 @@ import uz.tayanch.app.data.security.KeystoreCrypto
  * Every entry is one file of AES-256-GCM ciphertext (Keystore key, never leaves
  * the device); its name is a hash, so the directory listing says nothing either.
  * Logging out deletes all of it. Quizzes, applications and other actions are
- * never cached: they need the server's own answer.
+ * never cached: they need the server's own answer. An [Outbox] keeps what it
+ * has not delivered yet here as well.
  */
 class OfflineCache(context: Context) {
 
@@ -64,13 +65,15 @@ class OfflineCache(context: Context) {
         Unit   // a full disk or a lost key must not break an answer that did arrive
     }
 
+    /** A saved answer to show instead of a fresh one; the offline strip appears with it. */
+    suspend fun load(key: String): Saved? =
+        read(key)?.also { saved -> _stale.update { it + (key to saved.savedAt) } }
+
     /** Null when there is nothing usable (never saved, damaged, or not ours). */
-    suspend fun load(key: String): Saved? = withContext(Dispatchers.IO) {
-        val entry = runCatching {
+    suspend fun read(key: String): Saved? = withContext(Dispatchers.IO) {
+        runCatching {
             Json.decodeFromString<Entry>(KeystoreCrypto.decrypt(file(key).readText(), KeystoreCrypto.CACHE_KEY))
-        }.getOrNull()?.takeIf { it.key == key } ?: return@withContext null
-        _stale.update { it + (key to entry.savedAt) }
-        Saved(entry.body, entry.savedAt)
+        }.getOrNull()?.takeIf { it.key == key }?.let { Saved(it.body, it.savedAt) }
     }
 
     fun requestRefresh() {

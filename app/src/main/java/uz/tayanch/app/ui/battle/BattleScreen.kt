@@ -29,14 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.arena.ArenaEvent.Winner
 import uz.tayanch.app.ui.components.ErrorBox
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.exam.ExamEnded
+import uz.tayanch.app.ui.exam.ExamGate
+import uz.tayanch.app.ui.exam.ExamGuard
 import uz.tayanch.app.ui.mvi.collectState
 import uz.tayanch.app.ui.preview.PreviewSamples
 import uz.tayanch.app.ui.security.SecureScreenEffect
@@ -50,12 +51,17 @@ fun BattleScreen(
     vm: BattleViewModel = koinViewModel(),
 ) {
     SecureScreenEffect()
+    ExamGate(onBack = onFinish) { Battle(onFinish, vm) }
+}
+
+@Composable
+private fun Battle(onFinish: () -> Unit, vm: BattleViewModel) {
     val state = vm.collectState()
     LaunchedEffect(Unit) { vm.onIntent(BattleIntent.Search) }
 
-    // Pillar 9 — leaving the app mid-round forfeits it (anti-cheat).
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onIntent(BattleIntent.Backgrounded) }
+    ExamGuard(active = state.load !is UiState.Error && !state.isComplete && state.ended == null) { vm.onIntent(BattleIntent.Broken(it)) }
 
+    state.ended?.let { return ExamEnded(it, onFinish) }
     when (val load = state.load) {
         is UiState.Loading -> Searching()
         is UiState.Error -> ErrorBox(load.message, onRetry = { vm.onIntent(BattleIntent.Search) })

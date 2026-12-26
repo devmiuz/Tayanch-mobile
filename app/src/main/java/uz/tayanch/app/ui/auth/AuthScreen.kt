@@ -185,6 +185,15 @@ private fun AuthContent(
             PasswordStrengthBar(password = state.password, modifier = Modifier.padding(top = 8.dp))
         }
 
+        if (state.isRegister && !state.codeSent) {
+            Text(
+                stringResource(R.string.otp_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
+        }
+
         if (state.isRegister && state.codeSent) {
             Spacer(Modifier.height(12.dp))
             Text(

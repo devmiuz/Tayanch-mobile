@@ -1,10 +1,12 @@
 package uz.tayanch.app.ui.quiz
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.AnswerSender
 import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.dto.QuestionType
 import uz.tayanch.app.data.dto.QuizGradeResponse
@@ -13,6 +15,9 @@ import uz.tayanch.app.data.dto.QuizSubmitRequest
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.InputSanitizer
 import uz.tayanch.app.ui.components.UiState
+import uz.tayanch.app.ui.exam.Breach
+import uz.tayanch.app.ui.exam.ExamPlace
+import uz.tayanch.app.ui.exam.ExamReporter
 import uz.tayanch.app.ui.mvi.MviViewModel
 import uz.tayanch.app.ui.mvi.countdown
 
@@ -21,8 +26,8 @@ sealed interface QuizPhase {
     data object Answering : QuizPhase
     data class Reviewing(
         val grade: QuizGradeResponse?,
-        val savedOffline: Boolean,
-        val voided: Boolean = false,
+        /** Why the server did not take the answer. */
+        val error: String? = null,
     ) : QuizPhase
 }
 
@@ -40,11 +45,17 @@ data class QuizState(
     val phase: QuizPhase = QuizPhase.Answering,
     val selectedOptions: Set<String> = emptySet(),
     val inputAnswer: String = "",
+    /** The answer is on its way and cannot be changed any more. */
     val grading: Boolean = false,
+    /** ...but the server cannot be reached, so it is sent again and again. */
+    val waitingForNetwork: Boolean = false,
     val correctCount: Int = 0,
     val totalXpEarned: Int = 0,
-    val pendingSyncCount: Int = 0,
     val isComplete: Boolean = false,
+    /** From the first question to the last: leaving the app now breaks the test off. */
+    val running: Boolean = false,
+    val ended: Breach? = null,
+    val askQuit: Boolean = false,
     /** Null while the sheet is closed. */
     val report: ReportStep? = null,
 ) {
@@ -64,17 +75,26 @@ sealed interface QuizIntent {
     data class Input(val value: String) : QuizIntent
     data object Submit : QuizIntent
     data object Next : QuizIntent
-    data object Backgrounded : QuizIntent
+    data class Broken(val breach: Breach) : QuizIntent
+    data object Back : QuizIntent
+    data object Stay : QuizIntent
+    data object Quit : QuizIntent
     data object OpenReport : QuizIntent
     data class SendReport(val reason: String) : QuizIntent
     data object CloseReport : QuizIntent
+}
+
+sealed interface QuizEffect {
+    data object Closed : QuizEffect
 }
 
 class QuizViewModel(
     private val repo: TayanchRepository,
     private val res: ResourceProvider,
     private val completion: CompletionStore,
-) : MviViewModel<QuizState, QuizIntent, Nothing>(QuizState()) {
+    private val answers: AnswerSender,
+    private val exam: ExamReporter,
+) : MviViewModel<QuizState, QuizIntent, QuizEffect>(QuizState()) {
 
     private var contentId: String? = null
     private var questionIds: List<String> = emptyList()
@@ -85,11 +105,14 @@ class QuizViewModel(
             is QuizIntent.Load -> load(intent.contentId)
             is QuizIntent.ToggleOption -> reduce { toggled(intent.id) }
             is QuizIntent.Input -> reduce {
-                if (phase is QuizPhase.Answering) copy(inputAnswer = intent.value.take(80)) else this
+                if (phase is QuizPhase.Answering && !grading) copy(inputAnswer = intent.value.take(80)) else this
             }
             QuizIntent.Submit -> if (current.canSubmit) submit()
             QuizIntent.Next -> next()
-            QuizIntent.Backgrounded -> voidQuestion()
+            is QuizIntent.Broken -> onBreach(intent.breach)
+            QuizIntent.Back -> if (current.running) reduce { copy(askQuit = true) } else emit(QuizEffect.Closed)
+            QuizIntent.Stay -> reduce { copy(askQuit = false) }
+            QuizIntent.Quit -> quit()
             QuizIntent.OpenReport -> reduce { copy(report = ReportStep.CHOOSING) }
             is QuizIntent.SendReport -> sendReport(intent.reason)
             QuizIntent.CloseReport -> reduce { copy(report = null) }   // sending goes on
@@ -133,6 +156,7 @@ class QuizViewModel(
                         copy(
                             load = UiState.Success(Unit),
                             question = q,
+                            running = true,
                             phase = QuizPhase.Answering,
                             remaining = q.duration_sec,
                             selectedOptions = emptySet(),
@@ -150,7 +174,7 @@ class QuizViewModel(
     }
 
     private fun QuizState.toggled(id: String): QuizState = when {
-        phase !is QuizPhase.Answering || question == null -> this
+        phase !is QuizPhase.Answering || grading || question == null -> this
         question.type != QuestionType.MULTI -> copy(selectedOptions = setOf(id))
         id in selectedOptions -> copy(selectedOptions = selectedOptions - id)
         else -> copy(selectedOptions = selectedOptions + id)
@@ -168,28 +192,31 @@ class QuizViewModel(
             input_answer = InputSanitizer.clean(s.inputAnswer).ifBlank { null },
         )
         viewModelScope.launch {
-            val result = runCatching { repo.gradeQuestion(submission) }
+            val watch = launch {
+                answers.waiting.collect { reduce { copy(waitingForNetwork = q.id in it) } }
+            }
+            val result = runCatching { answers.send(submission).await() }
+            watch.cancel()
             timer?.cancel()
             result.fold(
                 onSuccess = { grade ->
                     reduce {
                         copy(
                             grading = false,
-                            phase = QuizPhase.Reviewing(grade, savedOffline = false),
+                            waitingForNetwork = false,
+                            phase = QuizPhase.Reviewing(grade),
                             correctCount = correctCount + if (grade.is_correct) 1 else 0,
                             totalXpEarned = totalXpEarned + if (grade.is_correct) grade.xp_earned else 0,
                         )
                     }
                 },
-                onFailure = {
-                    // Pillar 5 — offline resilience: cache and let WorkManager retry
-                    // later. The user keeps their place and never loses progress.
-                    OfflineAnswerQueue.enqueue(submission)
+                onFailure = { e ->
+                    if (e is CancellationException) throw e
                     reduce {
                         copy(
                             grading = false,
-                            phase = QuizPhase.Reviewing(grade = null, savedOffline = true),
-                            pendingSyncCount = OfflineAnswerQueue.size,
+                            waitingForNetwork = false,
+                            phase = QuizPhase.Reviewing(grade = null, error = res.error(e, R.string.error_request_failed)),
                         )
                     }
                 },
@@ -197,21 +224,26 @@ class QuizViewModel(
         }
     }
 
-    /**
-     * Pillar 9 — lifecycle anti-cheat. Backgrounding the app or entering split-
-     * screen mid-question (to look up the answer) voids the current question: it
-     * moves straight to review with no grade and earns zero XP.
-     */
-    private fun voidQuestion() {
-        val s = current
-        if (s.question == null || s.phase !is QuizPhase.Answering || s.grading) return
+    /** Pillar 9 — the app was left, a call was taken...: the test is over, with 0 XP. */
+    private fun onBreach(breach: Breach) {
+        if (!current.running) return
         timer?.cancel()
-        reduce { copy(phase = QuizPhase.Reviewing(grade = null, savedOffline = false, voided = true)) }
+        reduce { copy(running = false, report = null, askQuit = false, ended = breach) }
+        exam.broken(ExamPlace.QUIZ, breach, questionIds)
+    }
+
+    /** What was earned stays; an answer still on its way keeps its chance. */
+    private fun quit() {
+        val s = current
+        if (s.running) exam.quit(ExamPlace.QUIZ, questionIds.filterNot { s.grading && it == s.question?.id })
+        timer?.cancel()
+        reduce { copy(running = false, askQuit = false) }
+        emit(QuizEffect.Closed)
     }
 
     private fun next() {
         if (current.isLast) {
-            reduce { copy(isComplete = true) }
+            reduce { copy(isComplete = true, running = false) }
             // Mark the quiz node completed (green check on Home); the global quiz
             // id ("quiz-global") matches no roadmap node, so that's a harmless no-op.
             contentId?.let(completion::markCompleted)

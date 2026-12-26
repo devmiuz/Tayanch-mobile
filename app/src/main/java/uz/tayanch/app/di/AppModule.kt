@@ -6,8 +6,10 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.core.ResourceProvider
+import uz.tayanch.app.data.AnswerSender
 import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.OfflineCache
+import uz.tayanch.app.data.TestEndSender
 import uz.tayanch.app.data.arena.Arena
 import uz.tayanch.app.data.arena.DemoArena
 import uz.tayanch.app.data.arena.LiveArena
@@ -23,6 +25,7 @@ import uz.tayanch.app.ui.resume.ResumeViewModel
 import uz.tayanch.app.ui.battle.BattleViewModel
 import uz.tayanch.app.ui.career.CareerViewModel
 import uz.tayanch.app.ui.content.ContentViewModel
+import uz.tayanch.app.ui.exam.ExamReporter
 import uz.tayanch.app.ui.flashcard.FlashcardViewModel
 import uz.tayanch.app.ui.home.HomeViewModel
 import uz.tayanch.app.ui.interview.InterviewViewModel
@@ -41,9 +44,12 @@ val appModule = module {
     single { DeviceInfo(androidContext()) }
     single<HttpClient> { NetworkModule.build(get(), get(), get()) }
     single { TayanchRepository(get(), get(), get()) }
+    single { AnswerSender(get(), get()) }
+    single { TestEndSender(get(), get()) }
     single { ResourceProvider(androidContext()) }
     single<Arena> { if (BuildConfig.USE_REAL_BACKEND) LiveArena(get(), get()) else DemoArena(get()) }
     single { CompletionStore() }
+    single { ExamReporter(get()) }
     factory { VideoCall(androidContext()) }
 
     viewModelOf(::AuthViewModel)
