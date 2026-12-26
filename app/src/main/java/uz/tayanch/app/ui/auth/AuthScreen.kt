@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
+import uz.tayanch.app.ui.components.PrivacyLink
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.mvi.CollectEffects
 import uz.tayanch.app.ui.mvi.collectState
@@ -259,6 +260,7 @@ private fun AuthContent(
         if (!state.isRegister) {
             TextButton(onClick = onForgotPassword) { Text(stringResource(R.string.forgot_password)) }
         }
+        PrivacyLink(stringResource(if (state.isRegister) R.string.privacy_consent else R.string.privacy_title))
 
         if (showBiometric) {
             Spacer(Modifier.height(12.dp))

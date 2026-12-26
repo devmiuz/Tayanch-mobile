@@ -17,3 +17,8 @@
 # Agora calls back into these classes from native code.
 -keep class io.agora.** { *; }
 -dontwarn io.agora.**
+
+# WorkManager creates these by reflection. Its own rules keep the classes but not the
+# constructors, and since AGP 9 those are removed: the release app crashed at start.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }

@@ -34,6 +34,8 @@ configure<ApplicationExtension> {
         // Networking target. USE_REAL_BACKEND=false keeps the offline MockEngine
         // demo as the default; flip it (or the debug field below) to hit FastAPI.
         buildConfigField("boolean", "USE_REAL_BACKEND", "false")
+        // Public pages of the web portal: the privacy policy. Set the real address before shipping.
+        buildConfigField("String", "WEB_BASE_URL", "\"https://tayanch.uz/\"")
         // SPKI pin for the production host (Pillar 18 — certificate pinning).
         // Replace with the real leaf/intermediate pin before shipping; the build
         // pin + a backup are both honoured by OkHttp's CertificatePinner.
@@ -72,6 +74,7 @@ configure<ApplicationExtension> {
             ndk { abiFilters += "x86_64" }
             // Emulator loopback to a locally running FastAPI server (10.0.2.2 = host).
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"http://10.0.2.2:5173/\"")
         }
     }
 

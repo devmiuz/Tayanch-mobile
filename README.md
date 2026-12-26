@@ -105,6 +105,7 @@ di/            AppModule — the Koin graph
 data/
   Interests.kt    the 4 built-in learning interests (id · name · emoji)
   Outbox.kt       delivers quiz answers and broken-off tests, also after a restart
+  SignOutSender.kt ends the session on the server, also after an offline sign-out
   OfflineCache.kt last good server answers, AES-256-GCM encrypted, deleted on sign-out
   arena/          Arena interface · LiveArena (WebSocket) · DemoArena
   interview/      VideoCall (Agora)
@@ -131,7 +132,7 @@ ui/
 Every security measure of the Tayanch system in one place. **#** is the number used in the
 code comments of both repositories, so `grep -rn "Pillar 17"` leads straight to the
 implementation. Related measures share a number, `·` marks a measure without one, and
-25–28 are not used. App paths are relative to `app/src/main/java/uz/tayanch/app/`, server
+all numbers from 1 to 30 are in use. App paths are relative to `app/src/main/java/uz/tayanch/app/`, server
 paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 
 ### Storage and keys
@@ -168,7 +169,8 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
 | 16 | 15-minute access token + rotating refresh token; reuse ends the session | `data/network/NetworkModule` | `security/jwt_handler.py`, `routers/auth.py` |
 | 26 | Tokens tied to a Keystore key: every request is signed with it; a copied token opens nothing and blocks the account until its owner resets the password. A new IP address alone never blocks | `data/security/DeviceKey`, `data/network/NetworkModule` | `security/device_proof.py`, `security/fraud.py` |
 | 27 | Only the original app signs in (Android Key Attestation): the secure hardware names the package, the certificate the APK was signed with and the state of the bootloader; a patched and re-signed copy, an emulator or an unlocked phone is refused. Off until `TAYANCH_APP_CERT_SHA256` is set | `data/security/DeviceKey` | `security/attestation.py` |
-| 15 | One live session per account; signing out also ends it on the server | `data/security/SessionManager`, `data/repository/TayanchRepository` | `security/deps.py`, `routers/auth.py` |
+| 15 | One live session per account. Signing out, signing in elsewhere or closing the account kills both tokens at once; a sign-out made offline is delivered by WorkManager when the network returns, even with the app closed | `data/security/SessionManager`, `data/SignOutSender` | `security/deps.py`, `routers/auth.py` |
+| 28 | Closing the account, confirmed by the password (in the app: Profile) or by a one-time code (web portal, `/delete-account`): hidden and signed out at once, personal data erased after 30 days, an empty row stays | `ui/profile/CloseAccountScreen`, `ui/profile/CloseAccountViewModel` | `routers/account.py`, `services/erasure.py` |
 | 10 | Identity taken from the token, never from the request (IDOR) | `/users/me` routes | `security/deps.py` |
 | · | Role checks: candidate, interviewer, administrator; only the assigned interviewer may score | — | `security/deps.py`, `routers/interviewer.py` |
 | 23 | Sign-in log (IP, device, time) and lockout after 5 failures | `ui/security/SignInsScreen` | `security/audit.py` |
@@ -221,8 +223,13 @@ paths to `Tayanch/backend/app/`. `—` means that side has no part in it.
   signature is on. Phones without hardware attestation cannot sign in then either, and
   a leaked attestation key works until Google revokes it. Tried on a Samsung Galaxy A34
   (Android 17): the original app signed in, the same app signed with another key did not.
-- **Signing out offline** clears the phone, but the server session lasts until the refresh
-  token expires (7 days).
+- **Signing out offline** ends the server session only when the phone is online again. If
+  the app is removed or force-stopped before that, the session lasts until its refresh
+  token expires (7 days); the token itself was erased and is tied to the phone (26).
+- **Google Play** needs two public addresses, both pages of the portal: `/privacy` (also
+  linked from the sign-in, registration and Profile screens) and `/delete-account`. Before
+  shipping, put the real portal address into `WEB_BASE_URL` in `app/build.gradle.kts`, and
+  the developer name and email into the portal's `.env`. Change the policy with the code.
 - **Rules of a test (9)** are noticed by the app, so a modified app could keep silent, and a
   second phone is invisible to any app. The server's clock and speed rule still apply. A
   phone that cannot pin apps is only watched, and picture-in-picture is not noticed there.

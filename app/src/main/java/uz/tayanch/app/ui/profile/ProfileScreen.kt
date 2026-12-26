@@ -50,6 +50,7 @@ import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.BadgeDto
 import uz.tayanch.app.data.dto.LeaderboardEntryDto
 import uz.tayanch.app.data.dto.UserProfileDto
+import uz.tayanch.app.ui.components.PrivacyLink
 import uz.tayanch.app.ui.components.SecurityNote
 import uz.tayanch.app.ui.components.StateContent
 import uz.tayanch.app.ui.mvi.CollectEffects
@@ -128,6 +129,7 @@ private fun ProfileContent(
             Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("  " + stringResource(R.string.btn_logout))
         }
+        PrivacyLink(stringResource(R.string.privacy_title), Modifier.fillMaxWidth())
         TextButton(
             onClick = onCloseAccount,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

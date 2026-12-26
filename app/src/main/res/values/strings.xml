@@ -108,6 +108,9 @@
     <string name="btn_logout">Chiqish</string>
     <string name="btn_cancel">Bekor qilish</string>
     <!-- Pillar 28: the 30 days are KEEP_DAYS on the server and are repeated on the web page. -->
+    <string name="privacy_title">Maxfiylik siyosati</string>
+    <string name="privacy_consent">Davom etsangiz, Maxfiylik siyosatiga rozilik bildirasiz. O\'qish uchun bosing</string>
+    <string name="privacy_path">privacy</string>
     <string name="close_account_title">Hisobni o\'chirish</string>
     <string name="close_account_warning">Bu amalni ortga qaytarib bo\'lmaydi</string>
     <string name="close_account_now">Hisobingiz darhol yopiladi: barcha qurilmalarda sessiya tugaydi, ish beruvchilar va mentorlar sizni, arizalaringizni va rezyumengizni boshqa ko\'rmaydi.</string>
