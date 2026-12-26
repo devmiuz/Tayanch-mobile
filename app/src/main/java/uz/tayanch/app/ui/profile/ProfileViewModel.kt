@@ -23,6 +23,8 @@ data class ProfileState(
 )
 
 sealed interface ProfileIntent {
+    /** The screen is in front (again): XP, reading time and badges may have changed meanwhile. */
+    data object Shown : ProfileIntent
     data object Retry : ProfileIntent
     data class SelectScope(val scope: String) : ProfileIntent
     data object AskLogout : ProfileIntent
@@ -40,29 +42,36 @@ class ProfileViewModel(
     private val res: ResourceProvider,
 ) : MviViewModel<ProfileState, ProfileIntent, ProfileEffect>(ProfileState()) {
 
-    init { load() }
+    init {
+        viewModelScope.launch { repo.refresh.collect { load() } }
+    }
 
     override fun onIntent(intent: ProfileIntent) {
         when (intent) {
+            ProfileIntent.Shown -> load(quiet = current.data is UiState.Success)
             ProfileIntent.Retry -> load()
             is ProfileIntent.SelectScope -> selectScope(intent.scope)
             ProfileIntent.AskLogout -> reduce { copy(confirmLogout = true) }
             ProfileIntent.CancelLogout -> reduce { copy(confirmLogout = false) }
             ProfileIntent.Logout -> {
+                val token = store.refreshToken()
                 store.clear()
+                token?.let(repo::signOut)
                 reduce { copy(confirmLogout = false) }
                 emit(ProfileEffect.LoggedOut)
             }
         }
     }
 
-    private fun load() {
-        reduce { copy(data = UiState.Loading) }
+    /** [quiet]: what is on the screen stays there until the new data comes, or for good when it does not. */
+    private fun load(quiet: Boolean = false) {
+        if (!quiet) reduce { copy(data = UiState.Loading) }
+        val scope = current.scope
         viewModelScope.launch {
             runCatching {
                 // /users/me — identity comes from the JWT, never a URL id (Pillar 10, IDOR).
                 val profile = repo.getProfile()
-                val board = repo.getLeaderboard(current.scope)
+                val board = repo.getLeaderboard(scope)
                 // Overlay the real values the user entered at sign-up (encrypted prefs)
                 // onto the server profile, so the screen shows THEM, not demo data.
                 val name = store.fullName()
@@ -74,8 +83,11 @@ class ProfileViewModel(
                 )
                 ProfileData(merged, board)
             }.fold(
-                onSuccess = { loaded -> reduce { copy(data = UiState.Success(loaded)) } },
-                onFailure = { e -> reduce { copy(data = UiState.Error(res.error(e, R.string.error_load_profile))) } },
+                onSuccess = { loaded ->
+                    if (current.scope == scope) reduce { copy(data = UiState.Success(loaded)) }
+                    else load(quiet)            // the other ranking was picked meanwhile
+                },
+                onFailure = { e -> if (!quiet) reduce { copy(data = UiState.Error(res.error(e, R.string.error_load_profile))) } },
             )
         }
     }

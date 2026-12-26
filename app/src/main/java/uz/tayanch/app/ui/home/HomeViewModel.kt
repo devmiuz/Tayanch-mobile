@@ -47,13 +47,14 @@ class HomeViewModel(
     store: SecureSessionStore,
     private val completion: CompletionStore,
     private val context: Context,
-) : MviViewModel<HomeState, HomeIntent, HomeEffect>(HomeState(Interests.resolve(store.interestIds()))) {
+) : MviViewModel<HomeState, HomeIntent, HomeEffect>(HomeState(Interests.resolve(store.pickedInterests(), store.interestIds()))) {
 
     /** Raw roadmap for the active interest, before the completion overlay. */
     private var rawRoadmap: RoadmapResponse? = null
 
     init {
         load()
+        viewModelScope.launch { repo.refresh.collect { load() } }
         // Re-overlay whenever the user finishes a content node, so the green check
         // appears immediately on return — for whichever interest is showing.
         viewModelScope.launch {

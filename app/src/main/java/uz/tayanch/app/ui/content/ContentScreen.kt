@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import org.koin.androidx.compose.koinViewModel
@@ -76,14 +77,17 @@ fun ContentScreen(
     val load = { onIntent(ContentIntent.Load(contentId)) }
     LaunchedEffect(contentId) { load() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onIntent(ContentIntent.Visible(true)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { onIntent(ContentIntent.Visible(false)) }
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {      // turning the phone is not leaving the article
+        if (activity?.isChangingConfigurations != true) onIntent(ContentIntent.Visible(false))
+    }
     vm.CollectEffects { effect ->
         when (effect) {
             ContentEffect.Finish -> onFinish()
         }
     }
 
-    StateContent(state.content, onRetry = load) { content ->
+    StateContent(state.content, onRetry = load, longWaitText = stringResource(R.string.ai_writing_topic)) { content ->
         val close = { onIntent(ContentIntent.Close) }
         BackHandler(onBack = close)
         ContentScaffold(

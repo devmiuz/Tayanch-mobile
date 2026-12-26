@@ -96,6 +96,7 @@ fun HomeScreen(
             .padding(contentPadding)
             .fillMaxSize(),
         onRetry = { vm.onIntent(HomeIntent.Retry) },
+        longWaitText = stringResource(R.string.ai_building_roadmap),
     ) { roadmap ->
         HomeContent(state, roadmap, vm::onIntent, contentPadding, onOpenContent, onOpenFlashcard, onOpenQuiz)
     }
@@ -143,7 +144,7 @@ private fun HomeContent(
                         FilterChip(
                             selected = interest.id == state.activeInterestId,
                             onClick = { onIntent(HomeIntent.SelectInterest(interest.id)) },
-                            label = { Text("${interest.emoji} ${interest.name}") },
+                            label = { Text("${interest.emoji} ${interest.name}".trim()) },
                             border = null,
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
@@ -166,6 +167,19 @@ private fun HomeContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val origin = when (roadmap.source) {
+                    RoadmapResponse.AI -> R.string.roadmap_by_ai
+                    RoadmapResponse.SAMPLE -> R.string.roadmap_sample
+                    else -> null
+                }
+                if (origin != null) {
+                    Text(
+                        stringResource(origin),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 SecurityNote(stringResource(R.string.home_security_note))
             }
@@ -173,7 +187,7 @@ private fun HomeContent(
 
         roadmap.levels.forEach { level ->
             item { LevelHeader(level) }
-            items(level.topics) { topic -> TopicCard(topic, onNode = openNode) }
+            items(level.topics) { topic -> TopicCard(topic, allTypes = roadmap.source != RoadmapResponse.AI, onNode = openNode) }
             item {
                 LevelAssignmentCard(
                     level = level,
@@ -218,7 +232,7 @@ private fun LevelHeader(level: LevelDto) {
 }
 
 @Composable
-private fun TopicCard(topic: TopicDto, onNode: (ContentNodeDto) -> Unit) {
+private fun TopicCard(topic: TopicDto, allTypes: Boolean, onNode: (ContentNodeDto) -> Unit) {
     // Flat, borderless, shadowless container: it only groups the nodes via a
     // soft fill — no outline, no elevation — so it never out-weights them.
     Card(
@@ -231,10 +245,13 @@ private fun TopicCard(topic: TopicDto, onNode: (ContentNodeDto) -> Unit) {
             Spacer(Modifier.height(10.dp))
             // Always show the full 5-type row, even for topics the user hasn't
             // reached: any type the topic doesn't (yet) include renders as a
-            // locked placeholder so every row reads consistently.
+            // locked placeholder so every row reads consistently. An AI-made topic
+            // never has a link or a video, so nothing is held back there.
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NODE_TYPE_ORDER.forEach { type ->
-                    val node = topic.contents.firstOrNull { it.type == type }
+                    val found = topic.contents.firstOrNull { it.type == type }
+                    if (found == null && !allTypes) return@forEach
+                    val node = found
                         ?: ContentNodeDto(
                             content_id = "",
                             type = type,

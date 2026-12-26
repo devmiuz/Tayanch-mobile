@@ -38,7 +38,10 @@ class JobsViewModel(
 
     private val retries = MutableStateFlow(0)
 
-    init { observeSearch() }
+    init {
+        observeSearch()
+        viewModelScope.launch { repo.refresh.collect { onIntent(JobsIntent.Retry) } }
+    }
 
     override fun onIntent(intent: JobsIntent) {
         when (intent) {

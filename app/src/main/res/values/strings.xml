@@ -99,7 +99,7 @@
     <string name="profile_badges">Nishonlar</string>
     <string name="profile_leaderboard">Reyting</string>
     <string name="scope_major">Mutaxassisligim</string>
-    <string name="scope_global">Xalqaro</string>
+    <string name="scope_global">Umumiy</string>
     <string name="profile_security_note">Profil /users/me orqali olinadi — shaxs JWT\'dan aniqlanadi, taxmin qilinadigan id orqali emas</string>
     <string name="btn_logout">Chiqish</string>
     <string name="btn_cancel">Bekor qilish</string>
@@ -150,12 +150,12 @@
     <string name="quiz_saved_offline">Oflayn saqlandi — internet qaytganda sinxronlanadi</string>
     <string name="quiz_voided">Savol bekor qilindi — ilovadan chiqdingiz (anti-chit)</string>
     <string name="report_title">Bu savol haqida shikoyat</string>
-    <string name="report_body">Davom etishingiz mumkin — shikoyat fonda yuklanadi.</string>
+    <string name="report_body">Nima noto\'g\'ri ekanini tanlang.</string>
     <string name="report_flag_wrong_key">Noto\'g\'ri javob kaliti</string>
     <string name="report_flag_poorly_worded">Yomon ifodalangan</string>
     <string name="report_flag_typo">Imloviy xato</string>
-    <string name="report_uploading">Yuklanmoqda va tozalanmoqda…</string>
-    <string name="report_sent">Shikoyat yuborildi ✓ — skrinshot serverda qayta kodlanib, yashirin yuk olib tashlandi.</string>
+    <string name="report_uploading">Yuborilmoqda…</string>
+    <string name="report_sent">Shikoyat yuborildi. Rahmat!</string>
     <string name="quiz_complete">Test yakunlandi</string>
     <string name="quiz_score">Natija: %1$d/%2$d</string>
     <string name="quiz_pending_sync">%1$d ta javob sinxronlanishni kutmoqda</string>
@@ -276,6 +276,12 @@
     <string name="interview_leave">Chiqish</string>
 
     <!-- Offline / no network -->
+    <string name="offline_cached">Oflayn rejim. Saqlangan vaqti: %1$s</string>
+    <string name="offline_refresh">Yangilash</string>
+    <string name="ai_writing_topic">Sun\'iy intellekt material tayyorlamoqda. Birinchi marta bu bir daqiqagacha vaqt oladi.</string>
+    <string name="ai_building_roadmap">Sun\'iy intellekt o\'quv xaritangizni tuzmoqda. Birinchi marta bu bir daqiqagacha vaqt oladi.</string>
+    <string name="roadmap_by_ai">Xaritani mutaxassisligingiz va qiziqishingizga qarab sun\'iy intellekt tuzgan. Muhim ma\'lumotlarni manbadan tekshiring.</string>
+    <string name="roadmap_sample">Namunaviy xarita: sun\'iy intellekt hozir mavjud emas.</string>
     <string name="offline_title">Internet ulanishi yo\'q</string>
     <string name="offline_body">Tarmoqqa ulanishni tekshiring va qayta urinib ko\'ring.</string>
 
@@ -284,4 +290,17 @@
     <string name="biometric_subtitle">Davom etish uchun o\'zingizni tasdiqlang</string>
     <string name="biometric_negative">Parol bilan kirish</string>
     <string name="cd_copy">Nusxalash</string>
+    <string name="btn_get_code">SMS kod olish</string>
+    <string name="signins_title">Kirishlar tarixi</string>
+    <string name="signins_hint">Oxirgi 10 ta hodisa. Notanish qurilmani ko\'rsangiz, parolni almashtiring.</string>
+    <string name="signins_this_device">Shu qurilma</string>
+    <string name="signins_ok">Tizimga kirildi</string>
+    <string name="signins_failed">Noto\'g\'ri parol kiritildi</string>
+    <string name="signins_registered">Ro\'yxatdan o\'tildi</string>
+    <string name="signins_code">SMS kod so\'raldi</string>
+    <string name="signins_reset">Parol yangilandi</string>
+    <string name="alert_device_title">Yangi qurilmadan kirildi</string>
+    <string name="alert_device_body">Hisobingizga shu qurilmadan kirilgan. Bu siz edingizmi? Siz bo\'lmasangiz, parolni hoziroq yangilaysiz.</string>
+    <string name="alert_device_mine">Ha, men edim</string>
+    <string name="alert_device_not_mine">Yo\'q, men emas</string>
 </resources>

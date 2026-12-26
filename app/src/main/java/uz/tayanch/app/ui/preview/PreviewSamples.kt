@@ -96,11 +96,11 @@ internal object PreviewSamples {
         id = "u1", full_name = "Jasur Abdullaev", current_level = "Strong Junior", target_level = "Middle",
         current_xp = 1180, expected_salary = 1200, global_rank = 3,
         ai_motivation = "Siz Strong Junior darajasidasiz va 1200 USD maoshni maqsad qilgansiz. Inyeksiya mavzusini yakunlang — Middle qo'l ostingizda.",
-        velocity = CareerVelocityDto(1200, 450, "Haftasiga 450 XP sur'atida Middle intervyu bosqichiga ~2.5 oyda yetasiz."),
+        velocity = CareerVelocityDto(1200, 450, "Haftasiga 450 XP sur'atida Middle darajasiga bir haftada yetasiz."),
         focus = FocusStatsDto("4m 12s", "Past (0.8 / maqola)"),
         badges = listOf(
             BadgeDto("b1", "Birinchi qadam", "🩸", true),
-            BadgeDto("b2", "OWASP kashshofi", "🛡️", true),
+            BadgeDto("b2", "Kashshof", "🛡️", true),
             BadgeDto("b3", "Diqqat ustasi", "🎯", true),
             BadgeDto("b4", "Arena g'olibi", "⚔️", false),
         ),

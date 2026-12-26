@@ -1,6 +1,8 @@
 package uz.tayanch.app.ui.auth
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.tayanch.app.BuildConfig
 import uz.tayanch.app.R
@@ -20,6 +22,10 @@ data class AuthState(
     val fullName: String = "",
     val age: String = "",
     val password: String = "",
+    /** Registration, step 2: the SMS is on its way and the code can be typed in. */
+    val codeSent: Boolean = false,
+    val code: String = "",
+    val resendIn: Int = 0,
     val loading: Boolean = false,
     val error: String? = null,
     /** This device already holds a session that biometrics can unlock. */
@@ -30,7 +36,8 @@ data class AuthState(
             val phoneOk = phone.count(Char::isDigit) >= 12
             if (!isRegister) return phoneOk && password.isNotBlank()
             val ageOk = age.toIntOrNull()?.let { it in 14..70 } == true
-            return phoneOk && fullName.isNotBlank() && ageOk && estimatePassword(password).score >= 3
+            return phoneOk && fullName.isNotBlank() && ageOk && estimatePassword(password).score >= 3 &&
+                (!codeSent || code.length == 6)
         }
 }
 
@@ -40,7 +47,9 @@ sealed interface AuthIntent {
     data class Name(val value: String) : AuthIntent
     data class Age(val value: String) : AuthIntent
     data class Password(val value: String) : AuthIntent
+    data class Code(val value: String) : AuthIntent
     data object Submit : AuthIntent
+    data object ResendCode : AuthIntent
 
     /** Returning user unlocked by biometrics — session already exists locally. */
     data object BiometricUnlocked : AuthIntent
@@ -56,15 +65,51 @@ class AuthViewModel(
     private val res: ResourceProvider,
 ) : MviViewModel<AuthState, AuthIntent, AuthEffect>(AuthState(hasEnrolledSession = store.hasEnrolledSession)) {
 
+    private var countdown: Job? = null
+
     override fun onIntent(intent: AuthIntent) {
         when (intent) {
-            is AuthIntent.SetMode -> reduce { copy(isRegister = intent.register, error = null) }
-            is AuthIntent.Phone -> reduce { copy(phone = intent.value.filter { it.isDigit() || it == '+' }.take(13)) }
+            is AuthIntent.SetMode -> reduce { copy(isRegister = intent.register, codeSent = false, code = "", error = null) }
+            // Another number needs a code of its own.
+            is AuthIntent.Phone -> reduce {
+                copy(phone = intent.value.filter { it.isDigit() || it == '+' }.take(13), codeSent = false, code = "")
+            }
             is AuthIntent.Name -> reduce { copy(fullName = intent.value.take(60)) }
             is AuthIntent.Age -> reduce { copy(age = intent.value.filter(Char::isDigit).take(2)) }
             is AuthIntent.Password -> reduce { copy(password = intent.value.take(64)) }
-            AuthIntent.Submit -> submit()
+            is AuthIntent.Code -> reduce { copy(code = intent.value.filter(Char::isDigit).take(6), error = null) }
+            AuthIntent.Submit -> if (current.isRegister && !current.codeSent) sendCode() else submit()
+            AuthIntent.ResendCode -> if (current.resendIn == 0) sendCode()
             AuthIntent.BiometricUnlocked -> emit(AuthEffect.Authenticated(store.isOnboarded))
+        }
+    }
+
+    private fun sendCode() {
+        val s = current
+        if (s.loading || (!s.codeSent && !s.canSubmit)) return
+        reduce { copy(loading = true, error = null) }
+        viewModelScope.launch {
+            runCatching {
+                // Pillar 21 — checked before an SMS is spent (server re-checks authoritatively).
+                if (BreachCheck.isBreached(s.password)) throw IllegalStateException(res.string(R.string.error_password_breached))
+                repo.requestRegisterCode(s.phone)
+            }.fold(
+                onSuccess = {
+                    reduce { copy(loading = false, codeSent = true, code = "") }
+                    startCountdown()
+                },
+                onFailure = { e -> reduce { copy(loading = false, error = res.error(e, R.string.error_request_failed)) } },
+            )
+        }
+    }
+
+    private fun startCountdown() {
+        countdown?.cancel()
+        countdown = viewModelScope.launch {
+            for (left in RESEND_SECONDS downTo 0) {
+                reduce { copy(resendIn = left) }
+                if (left > 0) delay(1_000)
+            }
         }
     }
 
@@ -76,10 +121,6 @@ class AuthViewModel(
             // Pillar 3 — hold the plaintext in a CharArray we can zero, not just a String.
             val pwChars = s.password.toCharArray()
             val result = runCatching {
-                // Pillar 21 — breached-credential preview (server re-checks authoritatively).
-                if (s.isRegister && BreachCheck.isBreached(s.password)) {
-                    throw IllegalStateException(res.string(R.string.error_password_breached))
-                }
                 val (password, enc) = sealPassword(pwChars)  // Pillar 7
                 if (s.isRegister) {
                     repo.register(
@@ -88,6 +129,7 @@ class AuthViewModel(
                             full_name = InputSanitizer.clean(s.fullName),
                             age = s.age.toInt(),
                             password = password,
+                            code = s.code,
                             enc = enc,
                         ),
                     )
@@ -102,6 +144,7 @@ class AuthViewModel(
                     // Persist the registrant's full name (encrypted) for the Profile screen.
                     if (s.isRegister) store.saveFullName(InputSanitizer.clean(s.fullName))
                     // Pillar 3 — drop the PII held in UI state once it has been dispatched.
+                    countdown?.cancel()
                     reduce { AuthState(hasEnrolledSession = store.hasEnrolledSession) }
                     emit(AuthEffect.Authenticated(resp.onboarded))
                 },
@@ -124,4 +167,6 @@ class AuthViewModel(
         } else {
             String(pw) to null
         }
+
+    private companion object { const val RESEND_SECONDS = 60 }
 }

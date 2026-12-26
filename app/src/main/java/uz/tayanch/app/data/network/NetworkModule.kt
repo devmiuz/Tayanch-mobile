@@ -29,6 +29,7 @@ import uz.tayanch.app.data.dto.QuizQuestionDto
 import uz.tayanch.app.data.dto.ContentDetailDto
 import uz.tayanch.app.data.dto.AuthResponse
 import uz.tayanch.app.data.dto.DEV_AGORA_APP_ID
+import uz.tayanch.app.data.dto.LoginEventDto
 import uz.tayanch.app.data.dto.OpponentDto
 import uz.tayanch.app.data.dto.PublicKeyResponse
 import uz.tayanch.app.data.dto.QuizGradeResponse
@@ -39,6 +40,7 @@ import uz.tayanch.app.data.dto.VacancyDto
 import uz.tayanch.app.data.dto.VacancyListResponse
 import uz.tayanch.app.data.mock.MockData
 import uz.tayanch.app.data.security.AppSignature
+import uz.tayanch.app.data.security.DeviceInfo
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
 import java.util.concurrent.TimeUnit
@@ -65,6 +67,9 @@ object NetworkModule {
         encodeDefaults = true
     }
 
+    /** Longer than the server's own limit for the model (two attempts of 60 s). */
+    private const val AI_WAIT_SEC = 130
+
     private val jsonHeaders =
         headersOf("Content-Type" to listOf(ContentType.Application.Json.toString()))
 
@@ -83,12 +88,12 @@ object NetworkModule {
     /** Mock "server" copy of the questions of the quizzes opened so far. */
     private val mockQuestions = java.util.concurrent.ConcurrentHashMap<String, QuizQuestionDto>()
 
-    fun build(store: SecureSessionStore, sessions: SessionManager): HttpClient =
-        if (BuildConfig.USE_REAL_BACKEND) realClient(store, sessions) else mockClient()
+    fun build(store: SecureSessionStore, sessions: SessionManager, device: DeviceInfo): HttpClient =
+        if (BuildConfig.USE_REAL_BACKEND) realClient(store, sessions, device) else mockClient()
 
     // --------------------------- real backend --------------------------------
 
-    private fun realClient(store: SecureSessionStore, sessions: SessionManager): HttpClient {
+    private fun realClient(store: SecureSessionStore, sessions: SessionManager, device: DeviceInfo): HttpClient {
         // Pillar 18 — certificate pinning (+ Pillar 13 app-signature) live on the
         // OkHttp layer, where the request URL is fully resolved so the signed path
         // matches the server's `request.url.path` exactly.
@@ -99,6 +104,12 @@ object NetworkModule {
             .certificatePinner(pinner)
             .pingInterval(5, TimeUnit.SECONDS)   // Arena: notice a dead connection quickly
             .addInterceptor { chain ->
+                // The first request for a roadmap or a topic waits while the AI writes it.
+                val path = chain.request().url.encodedPath.removePrefix("/")
+                val slow = path == ApiRoutes.roadmap || path == ApiRoutes.interests || path.startsWith(ApiRoutes.content)
+                (if (slow) chain.withReadTimeout(AI_WAIT_SEC, TimeUnit.SECONDS) else chain).proceed(chain.request())
+            }
+            .addInterceptor { chain ->
                 val req = chain.request()
                 val sig = AppSignature.sign(req.method, req.url.encodedPath)
                 chain.proceed(
@@ -106,6 +117,8 @@ object NetworkModule {
                         .header(AppSignature.HEADER_TS, sig.timestamp)
                         .header(AppSignature.HEADER_NONCE, sig.nonce)
                         .header(AppSignature.HEADER_SIG, sig.signature)
+                        .header(DeviceInfo.HEADER_ID, device.id)
+                        .header("User-Agent", device.userAgent)
                         .build(),
                 )
             }
@@ -170,8 +183,33 @@ object NetworkModule {
                 val path = request.url.encodedPath.removePrefix("/")
                 val params = request.url.parameters
                 when {
-                    path == ApiRoutes.login || path == ApiRoutes.register ->
-                        respond(authJson(onboarded = path == ApiRoutes.login), HttpStatusCode.OK, jsonHeaders)
+                    path == ApiRoutes.login ->
+                        respond(authJson(onboarded = true), HttpStatusCode.OK, jsonHeaders)
+
+                    // Offline demo: no SMS is sent, any code works except 000000.
+                    path == ApiRoutes.registerCode ->
+                        respond(statusJson("SENT", "Telefon raqamingizga SMS yuborildi"), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.register ->
+                        if (String(request.body.toByteArray()).contains("\"000000\"")) respond(detailJson("Kod noto'g'ri"), HttpStatusCode.BadRequest, jsonHeaders)
+                        else respond(authJson(onboarded = false), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.logins ->
+                        respond(json.encodeToString(listOf(LoginEventDto(
+                            ip = "192.168.1.10", channel = "app", success = true, user_agent = "Tayanch (demo)", this_device = true,
+                            created_at = "2026-12-26 09:00",
+                        ))), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.logout ->
+                        respond(statusJson("SIGNED_OUT", "Sessiya yopildi"), HttpStatusCode.OK, jsonHeaders)
+
+                    path.startsWith(ApiRoutes.content) && path.endsWith(ApiRoutes.readingSession) ->
+                        respond(statusJson("SAVED", "Saqlandi"), HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.alerts -> respond("[]", HttpStatusCode.OK, jsonHeaders)
+
+                    path == ApiRoutes.quizReport ->
+                        respond(statusJson("RECEIVED", "Shikoyat qabul qilindi. Rahmat!"), HttpStatusCode.OK, jsonHeaders)
 
                     // Pillar 7 — public key fetch (mock path uses plaintext, so this
                     // is a clearly-labelled placeholder never used to seal).

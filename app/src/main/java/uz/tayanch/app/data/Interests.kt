@@ -1,5 +1,7 @@
 package uz.tayanch.app.data
 
+import uz.tayanch.app.data.dto.InterestDto
+
 /**
  * The learning interests (career fields) a candidate picks during onboarding.
  * Each interest has its own roadmap + content in the mock layer; the user's
@@ -26,9 +28,9 @@ object Interests {
 
     fun emoji(id: String): String = all.firstOrNull { it.id == id }?.emoji.orEmpty()
 
-    /** Keep only ids we recognise, preserving catalog order; fall back to all. */
-    fun resolve(ids: List<String>): List<Interest> {
-        val picked = all.filter { it.id in ids }
-        return picked.ifEmpty { all }
-    }
+    /** Catalog entries keep their emoji, interests named by the server come as they are; none picked means all. */
+    fun resolve(picked: List<InterestDto>, ids: List<String> = emptyList()): List<Interest> =
+        picked.map { p -> all.firstOrNull { it.id == p.id } ?: Interest(p.id, p.name, "") }
+            .ifEmpty { all.filter { it.id in ids } }
+            .ifEmpty { all }
 }

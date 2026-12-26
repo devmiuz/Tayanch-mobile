@@ -19,19 +19,38 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import uz.tayanch.app.R
 
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+fun LoadingBox(modifier: Modifier = Modifier, longWaitText: String? = null) {
+    // Only a wait that really is long gets an explanation; a normal load shows no text.
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LONG_WAIT_MS)
+        long = true
+    }
+    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            if (long && longWaitText != null) {
+                Text(longWaitText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+            }
+        }
     }
 }
+
+private const val LONG_WAIT_MS = 3_000L
 
 @Composable
 fun ErrorBox(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
@@ -57,10 +76,11 @@ fun <T> StateContent(
     state: UiState<T>,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
+    longWaitText: String? = null,
     content: @Composable (T) -> Unit,
 ) {
     when (state) {
-        is UiState.Loading -> LoadingBox(modifier)
+        is UiState.Loading -> LoadingBox(modifier, longWaitText)
         is UiState.Error -> ErrorBox(state.message, modifier, onRetry)
         is UiState.Success -> content(state.data)
     }

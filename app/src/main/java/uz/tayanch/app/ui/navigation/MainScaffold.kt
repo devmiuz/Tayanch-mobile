@@ -36,6 +36,7 @@ import uz.tayanch.app.ui.career.CareerScreen
 import uz.tayanch.app.ui.home.HomeScreen
 import uz.tayanch.app.ui.jobs.JobsScreen
 import uz.tayanch.app.ui.profile.ProfileScreen
+import uz.tayanch.app.ui.security.DeviceAlert
 
 private enum class HubTab(@StringRes val titleRes: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, Icons.Filled.School),
@@ -64,10 +65,14 @@ fun MainScaffold(
     onOpenVacancy: (String) -> Unit,
     onOpenInterview: () -> Unit,
     onOpenResume: () -> Unit,
+    onOpenSignIns: () -> Unit,
+    onResetPassword: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val tabs = remember { HubTab.entries }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+
+    DeviceAlert(onResetPassword)
 
     Scaffold(
         bottomBar = {
@@ -124,6 +129,7 @@ fun MainScaffold(
                 HubTab.PROFILE -> ProfileScreen(
                     contentPadding = innerPadding,
                     onOpenResume = onOpenResume,
+                    onOpenSignIns = onOpenSignIns,
                     onLogout = onLogout,
                 )
             }

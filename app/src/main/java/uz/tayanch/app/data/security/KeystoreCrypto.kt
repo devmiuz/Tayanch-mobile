@@ -25,27 +25,29 @@ import javax.crypto.spec.GCMParameterSpec
 object KeystoreCrypto {
 
     private const val KEYSTORE = "AndroidKeyStore"
-    private const val KEY_ALIAS = "tayanch_session_key"
+    private const val SESSION_KEY = "tayanch_session_key"
+    /** Whole responses are too much work for a StrongBox chip, so the cache key is TEE-backed. */
+    const val CACHE_KEY = "tayanch_cache_key"
     private const val TRANSFORM = "AES/GCM/NoPadding"
     private const val IV_LEN = 12
     private const val TAG_BITS = 128
 
-    private fun secretKey(): SecretKey {
+    private fun secretKey(alias: String): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
 
         // Try StrongBox first (API 28+); fall back to the TEE if unavailable.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching { return generate(strongBox = true) }
+        if (alias == SESSION_KEY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { return generate(alias, strongBox = true) }
                 .onFailure { if (it !is StrongBoxUnavailableException) throw it }
         }
-        return generate(strongBox = false)
+        return generate(alias, strongBox = false)
     }
 
-    private fun generate(strongBox: Boolean): SecretKey {
+    private fun generate(alias: String, strongBox: Boolean): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -61,20 +63,20 @@ object KeystoreCrypto {
         return generator.generateKey()
     }
 
-    fun encrypt(plain: String): String {
+    fun encrypt(plain: String, alias: String = SESSION_KEY): String {
         val cipher = Cipher.getInstance(TRANSFORM)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(alias))
         val iv = cipher.iv
         val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return Base64.encodeToString(iv + body, Base64.NO_WRAP)
     }
 
-    fun decrypt(encoded: String): String {
+    fun decrypt(encoded: String, alias: String = SESSION_KEY): String {
         val all = Base64.decode(encoded, Base64.NO_WRAP)
         val iv = all.copyOfRange(0, IV_LEN)
         val body = all.copyOfRange(IV_LEN, all.size)
         val cipher = Cipher.getInstance(TRANSFORM)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(alias), GCMParameterSpec(TAG_BITS, iv))
         return String(cipher.doFinal(body), Charsets.UTF_8)
     }
 }

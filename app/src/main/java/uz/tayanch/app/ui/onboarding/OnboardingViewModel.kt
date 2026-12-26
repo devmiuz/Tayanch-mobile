@@ -91,7 +91,8 @@ class OnboardingViewModel(
     }
 
     private fun selectMajor(name: String) {
-        reduce { copy(selectedMajor = name, majorQuery = name) }
+        // Interests belong to one major: a new choice starts from an empty list.
+        reduce { copy(selectedMajor = name, majorQuery = name, interests = emptyList(), selectedInterestIds = emptySet()) }
         loadInterests(reset = true)
     }
 
@@ -108,17 +109,19 @@ class OnboardingViewModel(
     private fun loadInterests(reset: Boolean) {
         if (reset) interestsPage = 0
         val nextPage = interestsPage + 1
+        val major = current.selectedMajor ?: return
         reduce { copy(interestsLoading = true) }
         viewModelScope.launch {
-            runCatching { repo.getInterests(nextPage) }.fold(
+            runCatching { repo.getInterests(nextPage, major) }.fold(
                 onSuccess = { resp ->
+                    if (major != current.selectedMajor) return@launch   // another major was picked meanwhile
                     interestsPage = resp.page
                     reduce {
                         copy(
                             interestsLoading = false,
                             interests = if (reset) resp.interests else interests + resp.interests,
                             interestsHasMore = resp.has_more,
-                            aiGenerated = aiGenerated || resp.ai_generated,
+                            aiGenerated = resp.ai_generated,
                         )
                     }
                 },
@@ -144,7 +147,7 @@ class OnboardingViewModel(
                 onSuccess = {
                     // Persist the chosen interests — they drive the Home roadmap,
                     // the global quiz and the Arena deck.
-                    store.saveInterests(s.selectedInterestIds.toList())
+                    store.saveInterests(s.interests.filter { it.id in s.selectedInterestIds })
                     // Persist the expected salary (encrypted) for the Profile screen.
                     store.saveExpectedSalary(s.salary.toInt())
                     store.isOnboarded = true

@@ -8,6 +8,7 @@ import uz.tayanch.app.core.ResourceProvider
 import uz.tayanch.app.data.CompletionStore
 import uz.tayanch.app.data.dto.ContentDetailDto
 import uz.tayanch.app.data.dto.ContentType
+import uz.tayanch.app.data.dto.ReadingSessionRequest
 import uz.tayanch.app.data.repository.TayanchRepository
 import uz.tayanch.app.data.security.SecureClock
 import uz.tayanch.app.ui.components.UiState
@@ -19,6 +20,7 @@ private const val EXIT_DISMISS_MS = 200L // let the dialog fade out before the s
 private const val VIDEO_DONE_FRACTION = 0.9f // watched ≥90% counts as completed
 private const val TICK_MS = 200L
 private const val MAX_IDLE_PROMPTS = 3
+private const val MIN_VISIT_MS = 3_000L // opened by mistake: not a reading session
 
 data class ContentState(
     val content: UiState<ContentDetailDto> = UiState.Loading,
@@ -73,12 +75,17 @@ class ContentViewModel(
     private var idlePrompts = 0
     private var closing = false
 
+    /** Reported to the server when the article is closed. */
+    private var readMs = 0L
+    private var distractions = 0
+
     override fun onIntent(intent: ContentIntent) {
         when (intent) {
             is ContentIntent.Load -> load(intent.contentId)
             is ContentIntent.VideoProgress -> reduce { watched(intent) }
             ContentIntent.Touched -> touched()
             is ContentIntent.Visible -> {
+                if (visible && !intent.visible && !closing) distractions++
                 visible = intent.visible
                 if (visible) touched()
             }
@@ -124,12 +131,17 @@ class ContentViewModel(
      */
     private suspend fun trackFocus() {
         touched()
-        while (!current.completed) {
+        var wasIdle = false
+        while (true) {
             delay(TICK_MS)
             // The exit dialog suspends both the clock and the "still here?" prompt.
             if (current.askLeave) touched()
             val idle = SecureClock.nowMonotonic() - lastTouch > current.targetMs / 3
             val counts = visible && !idle && !current.askLeave
+            if (counts) readMs += TICK_MS
+            if (current.completed) continue     // the goal is reached: only the real time still counts
+            if (visible && idle && !wasIdle) distractions++
+            wasIdle = idle
             reduce {
                 copy(
                     focusedMs = if (counts) focusedMs + TICK_MS else focusedMs,
@@ -163,6 +175,12 @@ class ContentViewModel(
         }
         contentId?.let(completion::markCompleted)   // not reached on a forfeit
         leave()
+    }
+
+    override fun onCleared() {
+        val id = contentId ?: return
+        if (readMs < MIN_VISIT_MS) return       // videos are not timed here and stay at zero
+        repo.reportReading(id, ReadingSessionRequest((readMs / 1000).toInt(), distractions, current.completed))
     }
 
     private fun leave(afterMs: Long = 0) {

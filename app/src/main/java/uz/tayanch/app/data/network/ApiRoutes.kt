@@ -51,6 +51,24 @@ object ApiRoutes {
     val passwordResetConfirm: String get() = decode(PASSWORD_RESET_CONFIRM)
     val resume: String get() = decode(RESUME)
     val resumeInfo: String get() = decode(RESUME_INFO)
+    val registerCode: String get() = decode(REGISTER_CODE)
+    val quizReport: String get() = decode(QUIZ_REPORT)
+    val logins: String get() = decode(LOGINS)
+    val alerts: String get() = decode(ALERTS)
+    val alert: String get() = decode(ALERT)
+    val logout: String get() = decode(LOGOUT)
+    /** Goes after [content] and the id. */
+    val readingSession: String get() = decode(READING_SESSION)
+
+    // Pillar 30 — fraud detection: phone check, sign-in history, new-device alerts, reports.
+    private val REGISTER_CODE: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 17, 13, 51, 8, 10, 21, 11, 17, 71, 55, 14, 29, 4)
+    private val QUIZ_REPORT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 37, 20, 16, 27, 65, 17, 13, 36, 14, 11, 21)
+    private val LOGINS: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 21, 14, 9, 10, 6, 39)
+    private val ALERTS: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 24, 13, 11, 17, 28, 39)
+    private val ALERT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 33, 18, 28, 19, 29, 76, 5, 49, 78, 24, 13, 11, 17, 28, 39, 78)
+
+    private val LOGOUT: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 53, 20, 13, 9, 65, 15, 7, 51, 14, 12, 21)
+    private val READING_SESSION: ByteArray = byteArrayOf(123, 18, 28, 18, 29, 10, 7, 58)
 
     private val VACANCIES: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 34, 0, 26, 0, 0, 0, 1, 49, 18)
     private val VACANCY: ByteArray = byteArrayOf(53, 17, 16, 78, 24, 82, 71, 34, 0, 26, 0, 0, 0, 1, 49, 18, 86)

@@ -22,7 +22,14 @@ object AssignmentState {
 @Serializable
 data class RoadmapResponse(
     val levels: List<LevelDto>,
-)
+    /** Who made the map: [AI] or [SAMPLE]; empty in the offline demo. */
+    val source: String = "",
+) {
+    companion object {
+        const val AI = "AI"
+        const val SAMPLE = "SAMPLE"
+    }
+}
 
 /** A level (Junior, Middle, …) groups topics and ends with a "boss" assignment. */
 @Serializable

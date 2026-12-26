@@ -1,5 +1,6 @@
 package uz.tayanch.app.ui.profile
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -40,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.koin.androidx.compose.koinViewModel
 import uz.tayanch.app.R
 import uz.tayanch.app.data.dto.BadgeDto
@@ -58,10 +62,12 @@ import uz.tayanch.app.ui.theme.TayanchTheme
 fun ProfileScreen(
     contentPadding: PaddingValues,
     onOpenResume: () -> Unit,
+    onOpenSignIns: () -> Unit,
     onLogout: () -> Unit,
     vm: ProfileViewModel = koinViewModel(),
 ) {
     val state = vm.collectState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onIntent(ProfileIntent.Shown) }
     vm.CollectEffects { effect ->
         when (effect) {
             ProfileEffect.LoggedOut -> onLogout()
@@ -70,7 +76,7 @@ fun ProfileScreen(
     StateContent(
         state.data, Modifier.padding(contentPadding).fillMaxSize(), onRetry = { vm.onIntent(ProfileIntent.Retry) },
     ) { data ->
-        ProfileContent(state, data, vm::onIntent, contentPadding, onOpenResume)
+        ProfileContent(state, data, vm::onIntent, contentPadding, onOpenResume, onOpenSignIns)
     }
 }
 
@@ -81,6 +87,7 @@ private fun ProfileContent(
     onIntent: (ProfileIntent) -> Unit,
     contentPadding: PaddingValues,
     onOpenResume: () -> Unit,
+    onOpenSignIns: () -> Unit,
 ) {
     val profile = data.profile
     Column(
@@ -109,6 +116,10 @@ private fun ProfileContent(
         Button(shape = TayanchControl.Shape, onClick = onOpenResume, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("  " + stringResource(R.string.profile_edit_resume))
+        }
+        OutlinedButton(shape = TayanchControl.Shape, onClick = onOpenSignIns, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("  " + stringResource(R.string.signins_title))
         }
         OutlinedButton(shape = TayanchControl.Shape, onClick = { onIntent(ProfileIntent.AskLogout) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -175,16 +186,18 @@ private fun VelocityCard(profile: UserProfileDto) {
 @Composable
 private fun FocusCard(profile: UserProfileDto) {
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text(stringResource(R.string.profile_avg_focus), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(profile.focus.average_focus_time, style = MaterialTheme.typography.titleMedium)
-            }
-            Column {
-                Text(stringResource(R.string.profile_distraction), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(profile.focus.distraction_rate, style = MaterialTheme.typography.titleMedium)
-            }
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            FocusFigure(R.string.profile_avg_focus, profile.focus.average_focus_time, Modifier.weight(1f))
+            FocusFigure(R.string.profile_distraction, profile.focus.distraction_rate, Modifier.weight(1f))
         }
+    }
+}
+
+@Composable
+private fun FocusFigure(@StringRes label: Int, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -278,6 +291,7 @@ private fun ProfileScreenPreview() {
             onIntent = {},
             contentPadding = PaddingValues(0.dp),
             onOpenResume = {},
+            onOpenSignIns = {},
         )
     }
 }

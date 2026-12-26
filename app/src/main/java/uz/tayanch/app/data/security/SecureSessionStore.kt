@@ -2,14 +2,17 @@ package uz.tayanch.app.data.security
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.serialization.json.Json
 import uz.tayanch.app.data.Interests
+import uz.tayanch.app.data.OfflineCache
+import uz.tayanch.app.data.dto.InterestDto
 
 /**
  * Pillar 1 — Secure token storage. Access/refresh/session tokens are encrypted
  * with a Keystore-held key ([KeystoreCrypto]) before they touch disk, so the
  * on-disk SharedPreferences file holds only ciphertext.
  */
-class SecureSessionStore(context: Context) {
+class SecureSessionStore(context: Context, private val cache: OfflineCache) {
 
     private val prefs = context.getSharedPreferences("tayanch_secure_session", Context.MODE_PRIVATE)
 
@@ -50,9 +53,18 @@ class SecureSessionStore(context: Context) {
     fun sessionId(): String? = prefs.getString(KEY_SESSION, null)?.let(KeystoreCrypto::decrypt)
 
     /** The learning interests picked at onboarding; drive the roadmap, quiz & Arena. */
-    fun saveInterests(ids: List<String>) {
-        prefs.edit { putString(KEY_INTERESTS, KeystoreCrypto.encrypt(ids.joinToString(","))) }
+    fun saveInterests(picked: List<InterestDto>) {
+        prefs.edit {
+            putString(KEY_INTERESTS, KeystoreCrypto.encrypt(picked.joinToString(",") { it.id }))
+            putString(KEY_INTEREST_NAMES, KeystoreCrypto.encrypt(Json.encodeToString(picked)))
+        }
     }
+
+    /** The picked interests with the names the server gave them; empty when unknown. */
+    fun pickedInterests(): List<InterestDto> = runCatching {
+        prefs.getString(KEY_INTEREST_NAMES, null)
+            ?.let { Json.decodeFromString<List<InterestDto>>(KeystoreCrypto.decrypt(it)) }
+    }.getOrNull().orEmpty()
 
     /** Stored interests, or all four as a sensible default (returning/seed users). */
     fun interestIds(): List<String> {
@@ -77,7 +89,11 @@ class SecureSessionStore(context: Context) {
 
     fun expectedSalary(): Int? = prefs.getString(KEY_SALARY, null)?.let(KeystoreCrypto::decrypt)?.toIntOrNull()
 
-    fun clear() = prefs.edit { clear() }
+    /** Ends the session on this device: tokens, personal data and the offline cache. */
+    fun clear() {
+        prefs.edit { clear() }
+        cache.clear()
+    }
 
     private companion object {
         const val KEY_ACCESS = "access"
@@ -85,6 +101,7 @@ class SecureSessionStore(context: Context) {
         const val KEY_SESSION = "session"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_INTERESTS = "interests"
+        const val KEY_INTEREST_NAMES = "interest_names"
         const val KEY_FULL_NAME = "full_name"
         const val KEY_SALARY = "expected_salary"
     }

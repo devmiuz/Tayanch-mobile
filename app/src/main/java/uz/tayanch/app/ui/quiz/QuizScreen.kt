@@ -78,7 +78,7 @@ fun QuizScreen(
     // Pillar 9 — leaving the app mid-question voids it (anti-cheat).
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onIntent(QuizIntent.Backgrounded) }
 
-    StateContent(state.load, onRetry = load) {
+    StateContent(state.load, onRetry = load, longWaitText = stringResource(R.string.ai_writing_topic)) {
         if (state.isComplete) QuizComplete(state, onFinish)
         else QuizQuestionContent(state, vm::onIntent, onBack = onFinish)
     }
@@ -247,12 +247,12 @@ private fun ReviewBanner(reviewing: QuizPhase.Reviewing) {
 private fun ReportSheet(step: ReportStep, onIntent: (QuizIntent) -> Unit) {
     val close = { onIntent(QuizIntent.CloseReport) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState()) {
-        ReportForm(step, onSend = { onIntent(QuizIntent.SendReport) }, onClose = close)
+        ReportForm(step, onSend = { onIntent(QuizIntent.SendReport(it)) }, onClose = close)
     }
 }
 
 @Composable
-private fun ReportForm(step: ReportStep, onSend: () -> Unit, onClose: () -> Unit) {
+private fun ReportForm(step: ReportStep, onSend: (String) -> Unit, onClose: () -> Unit) {
     val flags = listOf(
         stringResource(R.string.report_flag_wrong_key),
         stringResource(R.string.report_flag_poorly_worded),
@@ -270,7 +270,7 @@ private fun ReportForm(step: ReportStep, onSend: () -> Unit, onClose: () -> Unit
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             flags.forEach { flag ->
-                AssistChip(onClick = onSend, label = { Text(flag) })
+                AssistChip(onClick = { onSend(flag) }, enabled = step == ReportStep.CHOOSING || step == ReportStep.FAILED, label = { Text(flag) })
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -282,6 +282,7 @@ private fun ReportForm(step: ReportStep, onSend: () -> Unit, onClose: () -> Unit
                 Text(stringResource(R.string.report_uploading))
             }
             ReportStep.SENT -> Text(stringResource(R.string.report_sent), color = SuccessGreen)
+            ReportStep.FAILED -> Text(stringResource(R.string.error_request_failed), color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
         Button(shape = TayanchControl.Shape, onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.close)) }

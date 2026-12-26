@@ -185,6 +185,32 @@ private fun AuthContent(
             PasswordStrengthBar(password = state.password, modifier = Modifier.padding(top = 8.dp))
         }
 
+        if (state.isRegister && state.codeSent) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.otp_sent, state.phone),
+                style = MaterialTheme.typography.labelMedium,
+                color = SuccessGreen,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = state.code,
+                onValueChange = { onIntent(AuthIntent.Code(it)) },
+                label = { Text(stringResource(R.string.otp_code)) },
+                singleLine = true,
+                shape = TayanchControl.Shape,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(onClick = { onIntent(AuthIntent.ResendCode) }, enabled = state.resendIn == 0 && !state.loading) {
+                Text(
+                    if (state.resendIn > 0) stringResource(R.string.otp_resend_in, state.resendIn)
+                    else stringResource(R.string.otp_resend),
+                )
+            }
+        }
+
         if (state.error != null) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -209,7 +235,15 @@ private fun AuthContent(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             } else {
-                Text(stringResource(if (state.isRegister) R.string.btn_create_account else R.string.btn_login))
+                Text(
+                    stringResource(
+                        when {
+                            !state.isRegister -> R.string.btn_login
+                            state.codeSent -> R.string.btn_create_account
+                            else -> R.string.btn_get_code
+                        },
+                    ),
+                )
             }
         }
 

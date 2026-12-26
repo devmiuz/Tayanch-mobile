@@ -60,7 +60,7 @@ fun FlashcardScreen(
     val state = vm.collectState()
     val load = { vm.onIntent(FlashcardIntent.Load(contentId)) }
     LaunchedEffect(contentId) { load() }
-    StateContent(state.load, onRetry = load) {
+    StateContent(state.load, onRetry = load, longWaitText = stringResource(R.string.ai_writing_topic)) {
         if (state.isComplete) DeckCleared(state.rewardXp, onFinish)
         else FlashcardDeck(state, vm::onIntent, onBack = onFinish)
     }

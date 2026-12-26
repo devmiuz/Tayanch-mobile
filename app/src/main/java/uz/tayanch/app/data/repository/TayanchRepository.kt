@@ -2,6 +2,10 @@ package uz.tayanch.app.data.repository
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.auth.AuthCircuitBreaker
+import io.ktor.client.plugins.auth.authProviders
+import io.ktor.client.plugins.auth.providers.BearerAuthProvider
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
@@ -15,11 +19,26 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
+import java.io.IOException
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import uz.tayanch.app.data.OfflineCache
 import uz.tayanch.app.data.dto.AssignmentSubmitRequest
+import uz.tayanch.app.data.dto.ContentType
 import uz.tayanch.app.data.dto.PasswordResetConfirm
-import uz.tayanch.app.data.dto.PasswordResetRequest
+import uz.tayanch.app.data.dto.PhoneRequest
+import uz.tayanch.app.data.dto.AlertAnswer
+import uz.tayanch.app.data.dto.LoginEventDto
+import uz.tayanch.app.data.dto.LogoutRequest
+import uz.tayanch.app.data.dto.QuestionReportRequest
+import uz.tayanch.app.data.dto.ReadingSessionRequest
+import uz.tayanch.app.data.dto.SecurityAlertDto
 import uz.tayanch.app.data.dto.ResumeInfoDto
 import uz.tayanch.app.data.dto.AuthResponse
 import uz.tayanch.app.data.dto.CareerHubDto
@@ -60,20 +79,63 @@ class ApiException(val status: Int, message: String?) : Exception(message)
  */
 class TayanchRepository(
     private val store: SecureSessionStore,
+    private val cache: OfflineCache,
     private val client: HttpClient = NetworkModule.mockClient(),
 ) {
 
+    /** Emits when the user wants the screens to load fresh data (offline strip). */
+    val refresh: SharedFlow<Unit> get() = cache.refresh
+
+    /**
+     * A read that survives a lost connection: the answer is saved, and when the
+     * server cannot be reached the last saved one is returned instead. An answer
+     * the server did give (401, 404, 503…) is never replaced, and neither is a TLS
+     * failure: a forged certificate must not look like "offline" (Pillar 18).
+     */
+    private suspend inline fun <reified T> cached(key: String, keep: (T) -> Boolean = { true }, call: () -> T): T {
+        val session = cache.session
+        val fresh = try {
+            call()
+        } catch (e: IOException) {
+            if (e is SSLException) throw e
+            val saved = cache.load(key) ?: throw e
+            return NetworkModule.json.decodeFromString(saved.body)
+        }
+        if (keep(fresh)) cache.save(key, NetworkModule.json.encodeToString(fresh), session)
+        return fresh
+    }
+
+    /** For messages whose sender does not wait: the screen that sent them is already closing. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun sendAndForget(call: suspend () -> Unit) {
+        background.launch { runCatching { call() } }
+    }
+
     private fun interestCsv(): String = store.interestIds().joinToString(",")
+
+    /** For requests made before signing in: no token, and a 401 means a wrong password,
+     *  not an expired session. */
+    private fun HttpRequestBuilder.withoutSession() = attributes.put(AuthCircuitBreaker, Unit)
+
+    /** Ktor keeps the tokens in memory. Without this, requests after signing in to
+     *  another account would still be sent in the name of the previous one. */
+    private fun forgetTokens() =
+        client.authProviders.filterIsInstance<BearerAuthProvider>().forEach { it.clearToken() }
 
     /** Pillar 7 — fetch the RSA public key used to seal the password field. */
     suspend fun getPublicKey(): PublicKeyResponse =
-        client.get(ApiRoutes.publicKey).body()
+        client.get(ApiRoutes.publicKey) { withoutSession() }.body()
+
+    /** Step 1 of registration: the server texts a code to the number. */
+    suspend fun requestRegisterCode(phone: String): SimpleStatusResponse =
+        client.post(ApiRoutes.registerCode) { withoutSession(); setBody(PhoneRequest(phone)) }.okBody()
 
     suspend fun register(req: RegisterRequest): AuthResponse =
-        client.post(ApiRoutes.register) { setBody(req) }.body()
+        client.post(ApiRoutes.register) { withoutSession(); setBody(req) }.okBody<AuthResponse>().also { forgetTokens() }
 
     suspend fun login(req: LoginRequest): AuthResponse =
-        client.post(ApiRoutes.login) { setBody(req) }.body()
+        client.post(ApiRoutes.login) { withoutSession(); setBody(req) }.okBody<AuthResponse>().also { forgetTokens() }
 
     /** Pillar 16 — manual refresh (the OkHttp Auth plugin also rotates on 401). */
     suspend fun refresh(req: RefreshRequest): AuthResponse =
@@ -85,24 +147,31 @@ class TayanchRepository(
     suspend fun getMajors(): MajorsResponse =
         client.get(ApiRoutes.majors).body()
 
-    suspend fun getInterests(page: Int): InterestsResponse =
-        client.get(ApiRoutes.interests) { parameter("page", page) }.body()
+    /** Interests for the major being picked; a major new to the server gets an AI-made list. */
+    suspend fun getInterests(page: Int, major: String): InterestsResponse =
+        client.get(ApiRoutes.interests) {
+            parameter("page", page)
+            parameter("major", major)
+        }.okBody()
 
     suspend fun getProfile(): UserProfileDto =
-        client.get(ApiRoutes.profile).body()
+        cached("profile") { client.get(ApiRoutes.profile).okBody() }
 
     suspend fun getLeaderboard(scope: String): LeaderboardResponse =
-        client.get(ApiRoutes.leaderboard) { parameter("scope", scope) }.body()
+        cached("leaderboard/$scope") { client.get(ApiRoutes.leaderboard) { parameter("scope", scope) }.okBody() }
 
     /** Roadmap for a single chosen interest (Home switches between selected ones). */
     suspend fun getRoadmap(interestId: String): RoadmapResponse =
-        client.get(ApiRoutes.roadmap) { parameter("interest", interestId) }.body()
+        cached("roadmap/$interestId") { client.get(ApiRoutes.roadmap) { parameter("interest", interestId) }.okBody() }
 
     suspend fun getCareerHub(): CareerHubDto =
-        client.get(ApiRoutes.careerHub).body()
+        cached("career") { client.get(ApiRoutes.careerHub).okBody() }
 
+    /** Articles, videos and flashcards stay readable offline; a quiz needs the server's clock and key. */
     suspend fun getContent(contentId: String): ContentDetailDto =
-        client.get(ApiRoutes.content + contentId).body()
+        cached("content/$contentId", keep = { it.type != ContentType.QUIZ }) {
+            client.get(ApiRoutes.content + contentId).okBody()
+        }
 
     /** Global quiz assembled from the user's selected interests. */
     suspend fun getGlobalQuiz(): ContentDetailDto =
@@ -133,7 +202,7 @@ class TayanchRepository(
         }.okBody()
 
     suspend fun submitAssignment(req: AssignmentSubmitRequest): SimpleStatusResponse =
-        client.post(ApiRoutes.assignmentSubmit) { setBody(req) }.body()
+        client.post(ApiRoutes.assignmentSubmit) { setBody(req) }.okBody()
 
     suspend fun requestMockInterview(): SimpleStatusResponse =
         client.post(ApiRoutes.mockRequest).body()
@@ -144,13 +213,15 @@ class TayanchRepository(
 
     /** Search and category filter run on the server. */
     suspend fun getVacancies(query: String, category: String): VacancyListResponse =
-        client.get(ApiRoutes.vacancies) {
-            if (query.isNotEmpty()) parameter("q", query)
-            parameter("category", category)
-        }.okBody()
+        cached("vacancies/$category/$query", keep = { query.isEmpty() }) {
+            client.get(ApiRoutes.vacancies) {
+                if (query.isNotEmpty()) parameter("q", query)
+                parameter("category", category)
+            }.okBody()
+        }
 
     suspend fun getVacancy(id: String): VacancyDto =
-        client.get(ApiRoutes.vacancy + id).body()
+        cached("vacancy/$id") { client.get(ApiRoutes.vacancy + id).okBody() }
 
     /** The server attaches the stored resume; without one it refuses (409). */
     suspend fun applyVacancy(id: String): SimpleStatusResponse =
@@ -159,10 +230,38 @@ class TayanchRepository(
     // ------------------- Pillar 24: password reset by SMS -------------------
 
     suspend fun requestPasswordReset(phone: String): SimpleStatusResponse =
-        client.post(ApiRoutes.passwordResetRequest) { setBody(PasswordResetRequest(phone)) }.okBody()
+        client.post(ApiRoutes.passwordResetRequest) { withoutSession(); setBody(PhoneRequest(phone)) }.okBody()
 
     suspend fun confirmPasswordReset(req: PasswordResetConfirm): SimpleStatusResponse =
-        client.post(ApiRoutes.passwordResetConfirm) { setBody(req) }.okBody()
+        client.post(ApiRoutes.passwordResetConfirm) { withoutSession(); setBody(req) }.okBody()
+
+    /**
+     * Ends the session on the server, so its tokens stop working everywhere. The
+     * phone has erased them by now and does not wait for the answer: without a
+     * connection the user can still sign out, and the server's copy runs out by itself.
+     */
+    fun signOut(token: String) {
+        forgetTokens()
+        sendAndForget { client.post(ApiRoutes.logout) { withoutSession(); setBody(LogoutRequest(token)) } }
+    }
+
+    /** Proof-of-Presence figures for the reader's own profile (Pillar 22). */
+    fun reportReading(contentId: String, session: ReadingSessionRequest) = sendAndForget {
+        client.post(ApiRoutes.content + contentId + ApiRoutes.readingSession) { setBody(session) }
+    }
+
+    // ------------------- Pillar 30: account security -------------------
+
+    suspend fun getLogins(): List<LoginEventDto> = client.get(ApiRoutes.logins).okBody()
+
+    /** Sign-ins from a new device. The server asks only a device used before them. */
+    suspend fun getAlerts(): List<SecurityAlertDto> = client.get(ApiRoutes.alerts).okBody()
+
+    suspend fun answerAlert(id: String, mine: Boolean): SimpleStatusResponse =
+        client.post(ApiRoutes.alert + id) { setBody(AlertAnswer(mine)) }.okBody()
+
+    suspend fun reportQuestion(questionId: String, reason: String): SimpleStatusResponse =
+        client.post(ApiRoutes.quizReport) { setBody(QuestionReportRequest(questionId, reason)) }.okBody()
 
     // ------------------- Pillar 22: encrypted PDF resume -------------------
 

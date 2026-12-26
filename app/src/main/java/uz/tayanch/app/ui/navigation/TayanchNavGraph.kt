@@ -22,6 +22,7 @@ import uz.tayanch.app.ui.jobs.JobDetailScreen
 import uz.tayanch.app.ui.onboarding.OnboardingScreen
 import uz.tayanch.app.ui.quiz.QuizScreen
 import uz.tayanch.app.ui.resume.ResumeScreen
+import uz.tayanch.app.ui.security.SignInsScreen
 
 /**
  * The whole app's navigation. Three phases:
@@ -82,6 +83,13 @@ fun TayanchNavGraph(startDestination: String) {
                 onOpenVacancy = { id -> nav.navigate(Routes.vacancy(id)) },
                 onOpenInterview = { nav.navigate(Routes.INTERVIEW) },
                 onOpenResume = { nav.navigate(Routes.RESUME) },
+                onOpenSignIns = { nav.navigate(Routes.SIGN_INS) },
+                onResetPassword = {
+                    nav.navigate(Routes.AUTH) {
+                        popUpTo(Routes.MAIN) { inclusive = true }
+                    }
+                    nav.navigate(Routes.OTP)
+                },
                 onLogout = {
                     nav.navigate(Routes.AUTH) {
                         popUpTo(Routes.MAIN) { inclusive = true }
@@ -132,6 +140,10 @@ fun TayanchNavGraph(startDestination: String) {
 
         composable(Routes.RESUME) {
             ResumeScreen(onBack = { nav.popBackStack() })
+        }
+
+        composable(Routes.SIGN_INS) {
+            SignInsScreen(onBack = { nav.popBackStack() })
         }
 
         composable(Routes.INTERVIEW) {

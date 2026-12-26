@@ -92,7 +92,7 @@
     <string name="profile_badges">Badges</string>
     <string name="profile_leaderboard">Leaderboard</string>
     <string name="scope_major">My Major</string>
-    <string name="scope_global">Global</string>
+    <string name="scope_global">Everyone</string>
     <string name="profile_security_note">Profile loaded from /users/me — identity comes from the JWT, not a guessable id</string>
     <string name="btn_logout">Log out</string>
     <string name="btn_cancel">Cancel</string>
@@ -140,12 +140,12 @@
     <string name="quiz_saved_offline">Saved offline — will sync when back online</string>
     <string name="quiz_voided">Question voided — you left the app (anti-cheat)</string>
     <string name="report_title">Report this question</string>
-    <string name="report_body">You can keep going — the report uploads in the background.</string>
+    <string name="report_body">Choose what is wrong.</string>
     <string name="report_flag_wrong_key">Incorrect answer key</string>
     <string name="report_flag_poorly_worded">Poorly worded</string>
     <string name="report_flag_typo">Typo</string>
-    <string name="report_uploading">Uploading &amp; sanitizing…</string>
-    <string name="report_sent">Report sent ✓ — screenshot re-encoded server-side to strip any hidden payload.</string>
+    <string name="report_uploading">Sending…</string>
+    <string name="report_sent">Report sent. Thank you!</string>
     <string name="quiz_complete">Quiz complete</string>
     <string name="quiz_score">Score: %1$d/%2$d</string>
     <string name="quiz_pending_sync">%1$d answer(s) queued to sync</string>
@@ -258,6 +258,12 @@
     <string name="interview_no_service">Video calls do not work in demo mode: no video service is connected.</string>
     <string name="interview_leave">Leave</string>
 
+    <string name="offline_cached">Offline: data saved on %1$s</string>
+    <string name="offline_refresh">Refresh</string>
+    <string name="ai_writing_topic">AI is preparing the material. The first time takes up to a minute.</string>
+    <string name="ai_building_roadmap">AI is building your roadmap. The first time takes up to a minute.</string>
+    <string name="roadmap_by_ai">Built by AI for your major and interest. Check important facts at the source.</string>
+    <string name="roadmap_sample">Sample roadmap: AI is not available right now.</string>
     <string name="offline_title">No internet connection</string>
     <string name="offline_body">Check your connection and try again.</string>
 
@@ -265,4 +271,17 @@
     <string name="biometric_subtitle">Confirm it\'s you to continue</string>
     <string name="biometric_negative">Use password</string>
     <string name="cd_copy">Copy</string>
+    <string name="btn_get_code">Get SMS code</string>
+    <string name="signins_title">Sign-in history</string>
+    <string name="signins_hint">The last 10 events. If you see a device you do not know, change your password.</string>
+    <string name="signins_this_device">This device</string>
+    <string name="signins_ok">Signed in</string>
+    <string name="signins_failed">Wrong password entered</string>
+    <string name="signins_registered">Account created</string>
+    <string name="signins_code">SMS code requested</string>
+    <string name="signins_reset">Password updated</string>
+    <string name="alert_device_title">Sign-in from a new device</string>
+    <string name="alert_device_body">This device signed in to your account. Was it you? If not, you will set a new password right away.</string>
+    <string name="alert_device_mine">Yes, it was me</string>
+    <string name="alert_device_not_mine">No, it wasn\'t me</string>
 </resources>

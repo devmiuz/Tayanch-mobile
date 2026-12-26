@@ -1,6 +1,7 @@
 package uz.tayanch.app
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
@@ -16,6 +17,7 @@ import uz.tayanch.app.core.LocaleUtil
 import uz.tayanch.app.data.security.RootDetector
 import uz.tayanch.app.data.security.SecureSessionStore
 import uz.tayanch.app.data.security.SessionManager
+import uz.tayanch.app.ui.components.OfflineAware
 import uz.tayanch.app.ui.navigation.Routes
 import uz.tayanch.app.ui.navigation.TayanchNavGraph
 import uz.tayanch.app.ui.security.RootBlockedScreen
@@ -73,7 +75,12 @@ class MainActivity : FragmentActivity() {
                         getString(R.string.error_session_replaced),
                         Toast.LENGTH_LONG,
                     ).show()
-                    recreate()
+                    // A new task, not recreate(): that one restores the back stack and the
+                    // user would stay on a screen of the ended session.
+                    startActivity(
+                        Intent(this@MainActivity, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    )
                 }
             }
         }
@@ -86,7 +93,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             TayanchTheme {
-                TayanchNavGraph(startDestination = start)
+                OfflineAware { TayanchNavGraph(startDestination = start) }
             }
         }
     }

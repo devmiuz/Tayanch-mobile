@@ -30,7 +30,10 @@ class CareerViewModel(
     private val res: ResourceProvider,
 ) : MviViewModel<CareerState, CareerIntent, Nothing>(CareerState()) {
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch { repo.refresh.collect { load() } }
+    }
 
     override fun onIntent(intent: CareerIntent) {
         when (intent) {
@@ -55,7 +58,7 @@ class CareerViewModel(
     private fun submitAssignment(levelId: String) {
         if (current.busy) return
         val url = current.links[levelId].orEmpty().trim()
-        val looksValid = url.startsWith("http", ignoreCase = true) || url.contains("github.com", ignoreCase = true)
+        val looksValid = url.contains("github.com/", ignoreCase = true)
         if (!looksValid) {
             reduce { copy(message = res.string(R.string.error_invalid_github)) }
             return

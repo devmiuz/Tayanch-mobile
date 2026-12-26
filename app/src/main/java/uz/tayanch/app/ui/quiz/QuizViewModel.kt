@@ -2,7 +2,6 @@ package uz.tayanch.app.ui.quiz
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.tayanch.app.R
 import uz.tayanch.app.core.ResourceProvider
@@ -28,7 +27,7 @@ sealed interface QuizPhase {
 }
 
 /** The "report a problem" sheet. */
-enum class ReportStep { CHOOSING, UPLOADING, SENT }
+enum class ReportStep { CHOOSING, UPLOADING, SENT, FAILED }
 
 data class QuizState(
     val load: UiState<Unit> = UiState.Loading,
@@ -67,7 +66,7 @@ sealed interface QuizIntent {
     data object Next : QuizIntent
     data object Backgrounded : QuizIntent
     data object OpenReport : QuizIntent
-    data object SendReport : QuizIntent
+    data class SendReport(val reason: String) : QuizIntent
     data object CloseReport : QuizIntent
 }
 
@@ -80,7 +79,6 @@ class QuizViewModel(
     private var contentId: String? = null
     private var questionIds: List<String> = emptyList()
     private var timer: Job? = null
-    private var reporting: Job? = null
 
     override fun onIntent(intent: QuizIntent) {
         when (intent) {
@@ -93,11 +91,8 @@ class QuizViewModel(
             QuizIntent.Next -> next()
             QuizIntent.Backgrounded -> voidQuestion()
             QuizIntent.OpenReport -> reduce { copy(report = ReportStep.CHOOSING) }
-            QuizIntent.SendReport -> sendReport()
-            QuizIntent.CloseReport -> {
-                reporting?.cancel()
-                reduce { copy(report = null) }
-            }
+            is QuizIntent.SendReport -> sendReport(intent.reason)
+            QuizIntent.CloseReport -> reduce { copy(report = null) }   // sending goes on
         }
     }
 
@@ -226,13 +221,13 @@ class QuizViewModel(
         }
     }
 
-    /** Simulated upload; a real one would re-encode the attached image (Pillar 6). */
-    private fun sendReport() {
-        if (current.report != ReportStep.CHOOSING) return
+    private fun sendReport(reason: String) {
+        val question = current.question ?: return
+        if (current.report != ReportStep.CHOOSING && current.report != ReportStep.FAILED) return
         reduce { copy(report = ReportStep.UPLOADING) }
-        reporting = viewModelScope.launch {
-            delay(1300)
-            reduce { copy(report = ReportStep.SENT) }
+        viewModelScope.launch {
+            val sent = runCatching { repo.reportQuestion(question.id, reason) }.isSuccess
+            reduce { if (report == ReportStep.UPLOADING) copy(report = if (sent) ReportStep.SENT else ReportStep.FAILED) else this }
         }
     }
 }

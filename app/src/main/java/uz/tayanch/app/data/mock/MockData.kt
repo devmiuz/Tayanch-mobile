@@ -99,12 +99,12 @@ object MockData {
           "target_level": "Middle",
           "current_xp": 1180,
           "expected_salary": 1200,
-          "global_rank": 3,
+          "global_rank": 5,
           "ai_motivation": "Siz Strong Junior darajasidasiz va maqsadingiz sari barqaror ilgarilayapsiz. Bu hafta 2 pog'ona ko'tarildingiz — tanlagan yo'nalishingizdagi keyingi mavzuni yakunlang va Middle qo'l ostingizda bo'ladi.",
           "velocity": {
             "target_salary": 1200,
             "weekly_xp": 450,
-            "projection_text": "Haftasiga 450 XP sur'atida Middle intervyu bosqichiga ~2.5 oyda yetasiz."
+            "projection_text": "Haftasiga 450 XP sur'atida Middle darajasiga bir haftada yetasiz."
           },
           "focus": {
             "average_focus_time": "4m 12s",
@@ -137,11 +137,11 @@ object MockData {
 
     val leaderboardGlobalJson = """
         {
-          "scope": "Global",
+          "scope": "Umumiy",
           "leaderboard": [
-            { "rank": 1, "name": "Bekzod (Backend)", "level": "Senior", "xp": 8120 },
+            { "rank": 1, "name": "Bekzod N.", "level": "Senior", "xp": 8120 },
             { "rank": 2, "name": "Alisher K.", "level": "Senior", "xp": 4520 },
-            { "rank": 3, "name": "Nigora (UI/UX)", "level": "Middle", "xp": 2300 },
+            { "rank": 3, "name": "Nigora T.", "level": "Middle", "xp": 2300 },
             { "rank": 4, "name": "Timur B.", "level": "Middle", "xp": 1890 },
             { "rank": 5, "name": "Siz", "level": "Strong Junior", "xp": 1180, "is_me": true },
             { "rank": 6, "name": "Dilnoza R.", "level": "Junior", "xp": 980 }
